@@ -1,6 +1,11 @@
-# AIPixelModel — Estado de la tarea — MVP 0.1
+# AIPixelModel — Estado de la tarea — versión 0.2
 
-## Completado
+## FASE 1 — Auditoría completada
+
+- Repositorio inspeccionado, 96/96 pruebas pasan, tag de respaldo `v0.1.0-mvp`.
+- Plan registrado en `docs/ROADMAP.md`, decisiones en `docs/DECISIONS.md` y riesgos en `docs/KNOWN_ISSUES.md`.
+
+## MVP 0.1 completado (conservado)
 
 - Estructura `frontend/`, `backend/`, `docs/` creada desde cero.
 - Backend FastAPI con `POST /api/generate` y `GET /api/health`.

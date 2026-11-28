@@ -74,10 +74,11 @@ npm run build
 
 `tests/conftest.py` define `FakeGenerator`, que devuelve un `Drawing` válido o
 lanza un error de aplicación. Se inyecta con `dependency_overrides`, por lo que
-**no se realiza ninguna llamada real a Gemini y no se consume cuota**.
+**no se realiza ninguna llamada real al proveedor y no se consume cuota**.
 
-La simulación existe exclusivamente en las pruebas. El frontend y el endpoint de
-producción siempre usan `GeminiDrawingGenerator`, que llama al SDK oficial. No
-hay un modo de demostración ni resultados de ejemplo en la interfaz.
+La simulación existe exclusivamente en las pruebas. En producción,
+`app.providers.factory.get_generator()` selecciona el adaptador configurado en
+`AI_PROVIDER` (Gemini, OpenAI-compatible o Anthropic). No hay un modo de
+demostración ni resultados de ejemplo en la interfaz.
 
 Resultado actual: **96 pruebas pasan**.
