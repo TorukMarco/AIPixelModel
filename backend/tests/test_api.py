@@ -1,0 +1,200 @@
+"""Endpoint tests with a fake provider generator (no quota is consumed)."""
+
+from __future__ import annotations
+
+import base64
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+from google.genai import errors as genai_errors
+from PIL import Image
+
+from app.api.schemas import GenerateResponse
+from app.core.errors import (
+    InvalidApiKeyError,
+    InvalidResponseError,
+    QuotaExceededError,
+)
+from app.gemini.client import GeminiDrawingGenerator, _translate_error
+from app.providers.factory import get_generator
+from app.gemini.prompts import SYSTEM_PROMPT
+from app.main import app
+from tests.conftest import FakeGenerator
+
+SECRET = "super-secret-test-key"
+
+
+@pytest.fixture(autouse=True)
+def clear_overrides() -> None:
+    app.dependency_overrides.clear()
+    yield
+    app.dependency_overrides.clear()
+
+
+def client() -> TestClient:
+    return TestClient(app)
+
+
+def test_health_endpoint() -> None:
+    with client() as http:
+        response = http.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_generate_endpoint_with_fake_gemini() -> None:
+    fake = FakeGenerator()
+    app.dependency_overrides[get_generator] = lambda: fake
+
+    with client() as http:
+        response = http.post(
+            "/api/generate", json={"api_key": SECRET, "prompt": "un gato pixelado"}
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    GenerateResponse.model_validate(body)
+    assert body["width"] == 16 and body["height"] == 16
+    assert body["filename"] == "aipixelmodel-16x16.png"
+    assert body["mime_type"] == "image/png"
+    assert body["commands"][0]["type"] == "pixel"
+    assert SECRET not in response.text
+    assert fake.calls == [("un gato pixelado", SECRET)]
+
+    image = Image.open(io.BytesIO(base64.b64decode(body["image_base64"])))
+    assert image.mode == "RGBA"
+    assert image.size == (16, 16)
+
+
+def test_generation_uses_validated_commands_and_real_image() -> None:
+    fake = FakeGenerator()
+    app.dependency_overrides[get_generator] = lambda: fake
+    with client() as http:
+        body = http.post(
+            "/api/generate", json={"api_key": SECRET, "prompt": "un cuadrado"}
+        ).json()
+    image = Image.open(io.BytesIO(base64.b64decode(body["image_base64"])))
+    assert image.getpixel((2, 3)) == (255, 0, 0, 255)
+    assert image.getpixel((0, 0))[3] == 0
+
+
+@pytest.mark.parametrize(
+    "error,expected_status,expected_code",
+    [
+        (InvalidApiKeyError(), 401, "invalid_api_key"),
+        (QuotaExceededError(), 429, "quota_exceeded"),
+        (InvalidResponseError(), 502, "invalid_gemini_response"),
+    ],
+)
+def test_gemini_errors_are_reported_in_spanish(
+    error: Exception, expected_status: int, expected_code: str
+) -> None:
+    app.dependency_overrides[get_generator] = lambda: FakeGenerator(error=error)
+    with client() as http:
+        response = http.post(
+            "/api/generate", json={"api_key": SECRET, "prompt": "una estrella"}
+        )
+    assert response.status_code == expected_status
+    body = response.json()
+    assert body["error"]["code"] == expected_code
+    assert body["error"]["message"]
+    assert SECRET not in response.text
+
+
+def test_empty_and_too_long_prompts_are_rejected() -> None:
+    with client() as http:
+        empty = http.post("/api/generate", json={"api_key": SECRET, "prompt": "   "})
+        long_prompt = http.post(
+            "/api/generate", json={"api_key": SECRET, "prompt": "a" * 1001}
+        )
+    assert empty.status_code == 400
+    assert long_prompt.status_code == 400
+    assert SECRET not in empty.text and SECRET not in long_prompt.text
+
+
+def test_missing_api_key_is_rejected_without_leaking_body_values() -> None:
+    with client() as http:
+        response = http.post("/api/generate", json={"api_key": {}, "prompt": "un árbol"})
+    assert response.status_code == 400
+    assert SECRET not in response.text
+    assert "input" not in response.text
+
+
+def test_invalid_commands_from_generator_are_rejected() -> None:
+    from app.core.errors import CommandValidationError
+
+    class BadGenerator:
+        def generate(self, prompt: str, api_key: str):
+            raise CommandValidationError()
+
+    app.dependency_overrides[get_generator] = lambda: BadGenerator()
+    with client() as http:
+        response = http.post("/api/generate", json={"api_key": SECRET, "prompt": "x"})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_commands"
+
+
+def test_cors_allows_only_local_frontend() -> None:
+    with client() as http:
+        response = http.options(
+            "/api/generate",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        denied = http.options(
+            "/api/generate",
+            headers={
+                "Origin": "https://evil.example",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "access-control-allow-origin" not in denied.headers
+
+
+def test_system_prompt_contains_scope_rules() -> None:
+    for phrase in ("64", "transparente", "pixel", "JSON", "Markdown"):
+        assert phrase in SYSTEM_PROMPT
+
+
+def test_sdk_key_error_is_mapped() -> None:
+    error = genai_errors.APIError(401, {"error": {"message": "API key not valid"}})
+    assert isinstance(_translate_error(error), InvalidApiKeyError)
+
+
+def test_sdk_quota_error_is_mapped() -> None:
+    error = genai_errors.APIError(429, {"error": {"message": "Quota exceeded"}})
+    assert isinstance(_translate_error(error), QuotaExceededError)
+
+
+def test_generator_is_injectable() -> None:
+    assert hasattr(FakeGenerator, "generate")
+    assert callable(get_generator)
+
+
+def test_generator_sends_plain_json_schema_and_maps_bad_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: Pydantic discriminated unions break `response_schema`."""
+    captured: dict[str, object] = {}
+
+    class FakeModels:
+        def generate_content(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+            raise genai_errors.APIError(401, {"error": {"message": "API key not valid"}})
+
+    class FakeClient:
+        def __init__(self) -> None:
+            self.models = FakeModels()
+
+    monkeypatch.setattr("app.gemini.client.genai.Client", lambda api_key: FakeClient())
+
+    with pytest.raises(InvalidApiKeyError):
+        GeminiDrawingGenerator().generate("un gato", "clave-invalida")
+
+    config = captured["config"]
+    assert config.response_schema is None  # type: ignore[union-attr]
+    assert config.response_json_schema["type"] == "object"  # type: ignore[index]
+    assert "additionalProperties" in config.response_json_schema["properties"]["commands"]["items"]  # type: ignore[index]

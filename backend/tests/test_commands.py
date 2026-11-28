@@ -1,0 +1,126 @@
+"""Validation tests for the drawing command language."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.commands.models import Drawing
+from app.commands.validator import validate_drawing
+from app.core.errors import AppError
+from tests.conftest import drawing_payload
+
+VALID_COMMANDS = [
+    {"type": "pixel", "x": 0, "y": 0, "color": "#FF0000"},
+    {"type": "line", "x1": 0, "y1": 0, "x2": 5, "y2": 5, "color": "#00FF00"},
+    {"type": "rect", "x": 1, "y": 1, "width": 4, "height": 3, "color": "#0000FF"},
+    {"type": "circle", "x": 8, "y": 8, "radius": 3, "color": "#FFFFFF"},
+    {
+        "type": "polygon",
+        "points": [[1, 1], [5, 1], [3, 5]],
+        "color": "#123456",
+    },
+    {"type": "fill", "x": 0, "y": 15, "color": "#ABCDEF"},
+]
+
+
+@pytest.mark.parametrize("command", VALID_COMMANDS)
+def test_each_command_type_is_valid(command: dict) -> None:
+    drawing = validate_drawing(drawing_payload(commands=[command]))
+    assert drawing.commands[0].type == command["type"]
+    assert isinstance(drawing, Drawing)
+
+
+@pytest.mark.parametrize("size", [16, 32, 64])
+def test_allowed_logical_sizes(size: int) -> None:
+    payload = drawing_payload(
+        width=size,
+        height=size,
+        commands=[{"type": "pixel", "x": size - 1, "y": size - 1, "color": "#FFFFFF"}],
+    )
+    assert (validate_drawing(payload).width, validate_drawing(payload).height) == (size, size)
+
+
+@pytest.mark.parametrize("color", ["red", "#fff", "#12345", "#GGGGGG", "#1234567", 123, None])
+def test_invalid_colors_rejected(color: object) -> None:
+    command = {"type": "pixel", "x": 1, "y": 1, "color": color}
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(commands=[command]))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        {"type": "triangle", "x": 1, "y": 1, "color": "#FFFFFF"},
+        {"type": "pixel", "x": 1, "y": 1, "color": "#FFFFFF", "size": 4},
+        {"type": "pixel", "x": 1.5, "y": 1, "color": "#FFFFFF"},
+        {"type": "pixel", "x": True, "y": 1, "color": "#FFFFFF"},
+        {"type": "pixel", "x": "1", "y": 1, "color": "#FFFFFF"},
+        {"type": "rect", "x": 1, "y": 1, "width": 0, "height": 2, "color": "#FFFFFF"},
+        {"type": "circle", "x": 8, "y": 8, "radius": 0, "color": "#FFFFFF"},
+        {
+            "type": "polygon",
+            "points": [[1, 1], [2, 2]],
+            "color": "#FFFFFF",
+        },
+    ],
+)
+def test_malformed_commands_rejected(command: dict) -> None:
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(commands=[command]))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        {"type": "pixel", "x": -1, "y": 0, "color": "#FFFFFF"},
+        {"type": "pixel", "x": 64, "y": 0, "color": "#FFFFFF"},
+        {"type": "line", "x1": 0, "y1": 0, "x2": 16, "y2": 0, "color": "#FFFFFF"},
+        {"type": "rect", "x": 14, "y": 0, "width": 3, "height": 2, "color": "#FFFFFF"},
+        {"type": "circle", "x": 0, "y": 0, "radius": 1, "color": "#FFFFFF"},
+        {"type": "polygon", "points": [[1, 1], [2, 2], [20, 3]], "color": "#FFFFFF"},
+        {"type": "fill", "x": 0, "y": 16, "color": "#FFFFFF"},
+    ],
+)
+def test_out_of_bounds_commands_rejected(command: dict) -> None:
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(commands=[command]))
+
+
+@pytest.mark.parametrize("width,height", [(65, 65), (128, 128), (8, 8), (17, 17), (32, 64)])
+def test_invalid_dimensions_rejected(width: int, height: int) -> None:
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(width=width, height=height))
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not json",
+        [],
+        None,
+        {"width": 16, "height": 16},
+        {"width": 16, "height": 16, "commands": "pixel"},
+        {"width": 16, "height": 16, "commands": []},
+        {"width": 16, "height": 16, "commands": None},
+        {"width": 16, "height": 16, "commands": [{}]},
+        {"width": 16, "height": 16, "commands": [None]},
+        {"width": 16, "height": 16, "commands": [{"type": "pixel"}], "extra": 1},
+        {"width": 16, "height": 16, "background": "#GGGGGG", "commands": VALID_COMMANDS[:1]},
+    ],
+)
+def test_invalid_json_structures_rejected(raw: object) -> None:
+    with pytest.raises(AppError):
+        validate_drawing(raw)
+
+
+def test_excessive_command_count_rejected() -> None:
+    commands = [{"type": "pixel", "x": i % 16, "y": (i // 16) % 16, "color": "#FFFFFF"} for i in range(513)]
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(commands=commands))
+
+
+def test_error_message_does_not_contain_secrets() -> None:
+    raw = {"width": 16, "height": 16, "commands": [{"type": "pixel", "x": -5, "y": 0, "color": "#FFFFFF"}]}
+    with pytest.raises(AppError) as info:
+        validate_drawing(raw)
+    assert "super-secret" not in info.value.message

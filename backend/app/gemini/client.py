@@ -1,0 +1,84 @@
+"""Gemini adapter using the official google-genai SDK."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
+
+from app.commands.models import Drawing
+from app.commands.validator import validate_drawing
+from app.core.config import settings
+from app.core.errors import (
+    GeminiConnectionError,
+    InvalidApiKeyError,
+    InvalidResponseError,
+    ModelUnavailableError,
+    QuotaExceededError,
+)
+from app.gemini.prompts import SYSTEM_PROMPT
+from app.gemini.schema import DRAWING_JSON_SCHEMA
+from app.providers.base import DrawingGenerator
+from app.providers.normalization import normalize_payload
+from app.providers.parsing import parse_drawing_text
+
+__all__ = [
+    "DrawingGenerator",
+    "GeminiDrawingGenerator",
+    "get_generator",
+    "_translate_error",
+]
+
+
+def _translate_error(exc: Exception) -> Exception:
+    """Map SDK errors to safe, user-facing Spanish errors (never echo the key)."""
+    if isinstance(exc, genai_errors.APIError):
+        code = getattr(exc, "code", None)
+        message = str(getattr(exc, "message", "")).lower()
+        if code in (400, 401, 403) or "api key" in message or "api_key" in message:
+            return InvalidApiKeyError()
+        if code == 429 or "quota" in message or "rate limit" in message:
+            return QuotaExceededError()
+        if code == 404 or "not found" in message or "model" in message:
+            return ModelUnavailableError()
+    return GeminiConnectionError()
+
+
+class GeminiDrawingGenerator:
+    """Requests structured drawing commands from Gemini for a single call."""
+
+    def __init__(self, model: str | None = None) -> None:
+        self.model = model or settings.gemini_model
+
+    def generate(self, prompt: str, api_key: str) -> Drawing:
+        try:
+            # A fresh client per request: the key is used only for this call and
+            # is never stored on disk, in a database, or in module state.
+            client = genai.Client(api_key=api_key)
+            response: Any = client.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    response_json_schema=DRAWING_JSON_SCHEMA,
+                    temperature=1.0,
+                    max_output_tokens=8192,
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - SDK errors vary by version
+            raise _translate_error(exc) from None
+
+        parsed = getattr(response, "parsed", None)
+        if parsed is not None:
+            return validate_drawing(
+                normalize_payload(parsed) if isinstance(parsed, dict) else parsed
+            )
+        return parse_drawing_text(getattr(response, "text", None))
+
+
+def get_generator() -> DrawingGenerator:
+    """Legacy alias; the API now uses app.providers.factory.get_generator."""
+    return GeminiDrawingGenerator()
