@@ -20,6 +20,11 @@ VALID_COMMANDS = [
         "color": "#123456",
     },
     {"type": "fill", "x": 0, "y": 15, "color": "#ABCDEF"},
+    {"type": "rect_outline", "x": 1, "y": 1, "width": 4, "height": 3, "color": "#0000FF"},
+    {"type": "ellipse", "x": 8, "y": 8, "radius_x": 4, "radius_y": 2, "color": "#FFFFFF"},
+    {"type": "ellipse_outline", "x": 8, "y": 8, "radius_x": 4, "radius_y": 2, "color": "#FFFFFF"},
+    {"type": "polygon_outline", "points": [[1, 1], [5, 1], [3, 5]], "color": "#123456"},
+    {"type": "cluster", "points": [[1, 1], [2, 1], [2, 2]], "color": "#FF0000"},
 ]
 
 
@@ -124,3 +129,48 @@ def test_error_message_does_not_contain_secrets() -> None:
     with pytest.raises(AppError) as info:
         validate_drawing(raw)
     assert "super-secret" not in info.value.message
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        {"type": "ellipse", "x": 0, "y": 8, "radius_x": 4, "radius_y": 2, "color": "#FFFFFF"},
+        {"type": "ellipse_outline", "x": 8, "y": 8, "radius_x": 4, "radius_y": 9, "color": "#FFFFFF"},
+        {"type": "rect_outline", "x": 14, "y": 2, "width": 4, "height": 2, "color": "#FFFFFF"},
+        {"type": "polygon_outline", "points": [[1, 1], [2, 2], [20, 3]], "color": "#FFFFFF"},
+        {"type": "cluster", "points": [[1, 1], [64, 1]], "color": "#FFFFFF"},
+    ],
+)
+def test_new_commands_out_of_bounds_rejected(command: dict) -> None:
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(commands=[command]))
+
+
+def test_art_direction_and_palette_are_validated() -> None:
+    payload = drawing_payload(
+        palette=["#000000", "#FFFFFF", "#FF0000"],
+        art_direction={
+            "resource_type": "arbol",
+            "silhouette": "copa ancha",
+            "lighting": "izquierda",
+        },
+    )
+    drawing = validate_drawing(payload)
+    assert drawing.palette == ["#000000", "#FFFFFF", "#FF0000"]
+    assert drawing.art_direction is not None
+    assert drawing.art_direction.resource_type == "arbol"
+
+
+def test_color_outside_palette_rejected() -> None:
+    payload = drawing_payload(
+        palette=["#000000"],
+        commands=[{"type": "pixel", "x": 0, "y": 0, "color": "#FF0000"}],
+    )
+    with pytest.raises(AppError):
+        validate_drawing(payload)
+
+
+def test_expected_size_enforced() -> None:
+    with pytest.raises(AppError):
+        validate_drawing(drawing_payload(), expected_size=32)
+    assert validate_drawing(drawing_payload(width=32, height=32), expected_size=32).width == 32

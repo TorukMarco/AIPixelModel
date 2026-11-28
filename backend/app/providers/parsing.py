@@ -36,7 +36,7 @@ def _load_json(text: str) -> Any:
     raise InvalidResponseError()
 
 
-def parse_drawing_text(text: str | None) -> Drawing:
+def parse_drawing_text(text: str | None, expected_size: int | None = None) -> Drawing:
     """Convert a model response into a validated Drawing.
 
     The response is internally converted to JSON and normalized before Pydantic
@@ -46,4 +46,4 @@ def parse_drawing_text(text: str | None) -> Drawing:
         raise InvalidResponseError()
 
     raw = _load_json(text)
-    return validate_drawing(normalize_payload(raw))
+    return validate_drawing(normalize_payload(raw), expected_size=expected_size)

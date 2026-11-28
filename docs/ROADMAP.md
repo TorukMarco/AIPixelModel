@@ -1,6 +1,6 @@
 # AIPixelModel — Hoja de ruta 0.2
 
-Estado: **FASE 1 completada**, fases 2–5 pendientes.
+Estado: **FASE 1 completada**, FASE 2 (motor backend) completada, fases 3–5 pendientes.
 
 ## FASE 1 — Auditoría (completada)
 
@@ -13,7 +13,7 @@ Estado: **FASE 1 completada**, fases 2–5 pendientes.
   - `GenerateResponse` devuelve `commands`, pero el frontend los ignora; no se devuelve `background`.
 - Riesgos registrados en `docs/KNOWN_ISSUES.md` y decisiones en `docs/DECISIONS.md`.
 
-## FASE 2 — Motor artístico (pendiente)
+## FASE 2 — Motor artístico (backend completado)
 
 - Ampliar el DSL: `rect_outline`, `ellipse`, `ellipse_outline`, `polygon_outline`, `cluster`.
 - Añadir `palette` y `art_direction` opcionales al contrato `Drawing`.

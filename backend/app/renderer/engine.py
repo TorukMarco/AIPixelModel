@@ -8,12 +8,18 @@ from PIL import Image, ImageDraw
 
 from app.commands.models import (
     CircleCommand,
+    ClusterCommand,
+    Command,
     Drawing,
+    EllipseCommand,
+    EllipseOutlineCommand,
     FillCommand,
     LineCommand,
     PixelCommand,
     PolygonCommand,
+    PolygonOutlineCommand,
     RectCommand,
+    RectOutlineCommand,
 )
 
 
@@ -50,13 +56,11 @@ def _flood_fill(image: Image.Image, x: int, y: int, color: str) -> None:
                     queue.append((nx, ny))
 
 
-def render(drawing: Drawing) -> Image.Image:
-    """Render a validated Drawing into an RGBA image at its logical resolution."""
-    background = parse_color(drawing.background) if drawing.background else (0, 0, 0, 0)
-    image = Image.new("RGBA", (drawing.width, drawing.height), background)
+def apply_commands(image: Image.Image, commands: list[Command]) -> Image.Image:
+    """Apply commands in deterministic list order onto an existing RGBA image."""
     brush = ImageDraw.Draw(image)
 
-    for command in drawing.commands:
+    for command in commands:
         if isinstance(command, PixelCommand):
             image.putpixel((command.x, command.y), parse_color(command.color))
         elif isinstance(command, LineCommand):
@@ -75,6 +79,16 @@ def render(drawing: Drawing) -> Image.Image:
                 ],
                 fill=parse_color(command.color),
             )
+        elif isinstance(command, RectOutlineCommand):
+            brush.rectangle(
+                [
+                    command.x,
+                    command.y,
+                    command.x + command.width - 1,
+                    command.y + command.height - 1,
+                ],
+                outline=parse_color(command.color),
+            )
         elif isinstance(command, CircleCommand):
             brush.ellipse(
                 [
@@ -85,9 +99,47 @@ def render(drawing: Drawing) -> Image.Image:
                 ],
                 fill=parse_color(command.color),
             )
+        elif isinstance(command, EllipseCommand):
+            brush.ellipse(
+                [
+                    command.x - command.radius_x,
+                    command.y - command.radius_y,
+                    command.x + command.radius_x,
+                    command.y + command.radius_y,
+                ],
+                fill=parse_color(command.color),
+            )
+        elif isinstance(command, EllipseOutlineCommand):
+            brush.ellipse(
+                [
+                    command.x - command.radius_x,
+                    command.y - command.radius_y,
+                    command.x + command.radius_x,
+                    command.y + command.radius_y,
+                ],
+                outline=parse_color(command.color),
+            )
         elif isinstance(command, PolygonCommand):
             brush.polygon(command.points, fill=parse_color(command.color))
+        elif isinstance(command, PolygonOutlineCommand):
+            brush.polygon(command.points, outline=parse_color(command.color))
+        elif isinstance(command, ClusterCommand):
+            color = parse_color(command.color)
+            for x, y in command.points:
+                image.putpixel((x, y), color)
         elif isinstance(command, FillCommand):
             _flood_fill(image, command.x, command.y, command.color)
 
-    return image.convert("RGBA")
+    return image
+
+
+def render(drawing: Drawing) -> Image.Image:
+    """Render a validated Drawing into an RGBA image at its logical resolution."""
+    background = parse_color(drawing.background) if drawing.background else (0, 0, 0, 0)
+    image = Image.new("RGBA", (drawing.width, drawing.height), background)
+    return apply_commands(image, drawing.commands).convert("RGBA")
+
+
+def render_over(base: Image.Image, commands: list[Command]) -> Image.Image:
+    """Apply patch commands over the current image without clearing it."""
+    return apply_commands(base.convert("RGBA").copy(), commands).convert("RGBA")

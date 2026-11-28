@@ -8,12 +8,17 @@ from pydantic import ValidationError
 
 from app.commands.models import (
     CircleCommand,
+    ClusterCommand,
     Drawing,
+    EllipseCommand,
+    EllipseOutlineCommand,
     FillCommand,
     LineCommand,
     PixelCommand,
     PolygonCommand,
+    PolygonOutlineCommand,
     RectCommand,
+    RectOutlineCommand,
 )
 from app.core.errors import CommandValidationError
 
@@ -39,7 +44,7 @@ def _check_bounds(drawing: Drawing) -> None:
             ok = _inside(command.x1, command.y1, width, height) and _inside(
                 command.x2, command.y2, width, height
             )
-        elif isinstance(command, RectCommand):
+        elif isinstance(command, (RectCommand, RectOutlineCommand)):
             ok = (
                 command.x >= 0
                 and command.y >= 0
@@ -53,7 +58,14 @@ def _check_bounds(drawing: Drawing) -> None:
                 and command.y - command.radius >= 0
                 and command.y + command.radius < height
             )
-        elif isinstance(command, PolygonCommand):
+        elif isinstance(command, (EllipseCommand, EllipseOutlineCommand)):
+            ok = (
+                command.x - command.radius_x >= 0
+                and command.x + command.radius_x < width
+                and command.y - command.radius_y >= 0
+                and command.y + command.radius_y < height
+            )
+        elif isinstance(command, (PolygonCommand, PolygonOutlineCommand, ClusterCommand)):
             ok = all(_inside(x, y, width, height) for x, y in command.points)
         else:  # pragma: no cover - discriminated union makes this unreachable
             ok = False
@@ -65,7 +77,18 @@ def _check_bounds(drawing: Drawing) -> None:
             )
 
 
-def validate_drawing(raw: Any) -> Drawing:
+def _check_palette(drawing: Drawing) -> None:
+    if not drawing.palette:
+        return
+    allowed = set(drawing.palette)
+    for index, command in enumerate(drawing.commands):
+        if command.color.lower() not in {color.lower() for color in allowed}:
+            raise CommandValidationError(
+                f"El comando {index + 1} usa un color que no pertenece a la paleta."
+            )
+
+
+def validate_drawing(raw: Any, expected_size: int | None = None) -> Drawing:
     """Parse and validate a provider payload, raising a safe AppError on failure."""
     try:
         drawing = Drawing.model_validate(raw)
@@ -75,5 +98,12 @@ def validate_drawing(raw: Any) -> Drawing:
             f"El proveedor devolvió comandos no válidos ({details})."
         ) from None
 
+    if expected_size is not None and drawing.width != expected_size:
+        raise CommandValidationError(
+            f"El proveedor devolvió un lienzo de {drawing.width}x{drawing.height} "
+            f"en lugar de {expected_size}x{expected_size}."
+        )
+
     _check_bounds(drawing)
+    _check_palette(drawing)
     return drawing

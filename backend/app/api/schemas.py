@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,6 +12,8 @@ from app.core.config import settings
 class GenerateRequest(BaseModel):
     api_key: str = Field(min_length=1, max_length=settings.max_api_key_chars)
     prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
+    # Optional in 0.2: when present, the generated drawing must match it exactly.
+    size: Literal[16, 32, 64] | None = None
 
     @field_validator("api_key", "prompt", mode="before")
     @classmethod
@@ -32,6 +34,9 @@ class ErrorResponse(BaseModel):
 class GenerateResponse(BaseModel):
     width: int
     height: int
+    background: str | None = None
+    palette: list[str] | None = None
+    art_direction: dict[str, Any] | None = None
     commands: list[dict[str, Any]]
     image_base64: str
     mime_type: str = "image/png"

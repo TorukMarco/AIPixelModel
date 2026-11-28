@@ -3,6 +3,9 @@
 The SDK's `response_schema` cannot convert Pydantic discriminated unions, so we
 send a plain JSON Schema through `response_json_schema` and validate the returned
 payload with Pydantic afterwards (see app/commands/validator.py).
+
+The schema is intentionally flat; the exact fields required by each command are
+enforced by the Pydantic union in app/commands/models.py.
 """
 
 from __future__ import annotations
@@ -15,13 +18,38 @@ COLOR: dict[str, Any] = {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
 COORDINATE: dict[str, Any] = {"type": "integer", "minimum": 0, "maximum": 63}
 SIZE: dict[str, Any] = {"type": "integer", "minimum": 16, "maximum": 64}
 POSITIVE_SIZE: dict[str, Any] = {"type": "integer", "minimum": 1, "maximum": 64}
+POINT: dict[str, Any] = {
+    "type": "array",
+    "minItems": 2,
+    "maxItems": 2,
+    "items": COORDINATE,
+}
+POINTS: dict[str, Any] = {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": max(settings.max_polygon_points, settings.max_cluster_points),
+    "items": POINT,
+}
+PALETTE: dict[str, Any] = {"type": "array", "minItems": 1, "maxItems": 16, "items": COLOR}
 
 COMMAND_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "type": {
             "type": "string",
-            "enum": ["pixel", "line", "rect", "circle", "polygon", "fill"],
+            "enum": [
+                "pixel",
+                "line",
+                "rect",
+                "rect_outline",
+                "circle",
+                "ellipse",
+                "ellipse_outline",
+                "polygon",
+                "polygon_outline",
+                "cluster",
+                "fill",
+            ],
         },
         "color": COLOR,
         "x": COORDINATE,
@@ -33,20 +61,28 @@ COMMAND_SCHEMA: dict[str, Any] = {
         "width": POSITIVE_SIZE,
         "height": POSITIVE_SIZE,
         "radius": POSITIVE_SIZE,
-        "points": {
-            "type": "array",
-            "minItems": 3,
-            "maxItems": settings.max_polygon_points,
-            "items": {
-                "type": "array",
-                "minItems": 2,
-                "maxItems": 2,
-                "items": COORDINATE,
-            },
-        },
+        "radius_x": POSITIVE_SIZE,
+        "radius_y": POSITIVE_SIZE,
+        "points": POINTS,
     },
-    # Pydantic enforces the exact fields required by each command type.
     "required": ["type", "color"],
+    "additionalProperties": False,
+}
+
+ART_DIRECTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        key: {"type": "string"} for key in (
+            "resource_type",
+            "silhouette",
+            "proportions",
+            "composition",
+            "materials",
+            "lighting",
+            "shadows",
+            "details",
+        )
+    },
     "additionalProperties": False,
 }
 
@@ -56,6 +92,8 @@ DRAWING_JSON_SCHEMA: dict[str, Any] = {
         "width": SIZE,
         "height": SIZE,
         "background": {"type": ["string", "null"], "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "palette": PALETTE,
+        "art_direction": ART_DIRECTION_SCHEMA,
         "commands": {
             "type": "array",
             "minItems": 1,

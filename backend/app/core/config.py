@@ -47,6 +47,7 @@ class Settings:
     max_api_key_chars: int = 256
     max_commands: int = _int_env("MAX_DRAW_COMMANDS", 512)
     max_polygon_points: int = 24
+    max_cluster_points: int = 128
 
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()

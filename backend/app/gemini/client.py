@@ -18,7 +18,7 @@ from app.core.errors import (
     ModelUnavailableError,
     QuotaExceededError,
 )
-from app.gemini.prompts import SYSTEM_PROMPT
+from app.gemini.prompts import build_system_prompt
 from app.gemini.schema import DRAWING_JSON_SCHEMA
 from app.providers.base import DrawingGenerator
 from app.providers.normalization import normalize_payload
@@ -52,7 +52,7 @@ class GeminiDrawingGenerator:
     def __init__(self, model: str | None = None) -> None:
         self.model = model or settings.gemini_model
 
-    def generate(self, prompt: str, api_key: str) -> Drawing:
+    def generate(self, prompt: str, api_key: str, size: int | None = None) -> Drawing:
         try:
             # A fresh client per request: the key is used only for this call and
             # is never stored on disk, in a database, or in module state.
@@ -61,7 +61,7 @@ class GeminiDrawingGenerator:
                 model=self.model,
                 contents=prompt,
                 config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=build_system_prompt(size),
                     response_mime_type="application/json",
                     response_json_schema=DRAWING_JSON_SCHEMA,
                     temperature=1.0,
@@ -74,9 +74,10 @@ class GeminiDrawingGenerator:
         parsed = getattr(response, "parsed", None)
         if parsed is not None:
             return validate_drawing(
-                normalize_payload(parsed) if isinstance(parsed, dict) else parsed
+                normalize_payload(parsed) if isinstance(parsed, dict) else parsed,
+                expected_size=size,
             )
-        return parse_drawing_text(getattr(response, "text", None))
+        return parse_drawing_text(getattr(response, "text", None), expected_size=size)
 
 
 def get_generator() -> DrawingGenerator:

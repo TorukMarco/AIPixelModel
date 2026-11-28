@@ -1,7 +1,8 @@
 """Strict, typed schema for the drawing command language.
 
-Only these six command types exist. Unknown fields and unknown command types are
-rejected by Pydantic before anything is drawn.
+The six MVP command types are preserved. Version 0.2 adds outlines, ellipses
+and pixel clusters. Unknown fields and unknown command types are still rejected
+by Pydantic before anything is drawn.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Coordinate = Annotated[int, Field(ge=0, le=63)]
 PositiveSize = Annotated[int, Field(ge=1, le=64)]
 Point = Annotated[list[Coordinate], Field(min_length=2, max_length=2)]
+Palette = Annotated[list[HexColor], Field(min_length=1, max_length=16)]
 
 
 class StrictModel(BaseModel):
@@ -53,6 +55,17 @@ class RectCommand(StrictModel):
     color: HexColor
 
 
+class RectOutlineCommand(StrictModel):
+    """Draw a rectangle outline from (x, y) with the given size."""
+
+    type: Literal["rect_outline"]
+    x: Coordinate
+    y: Coordinate
+    width: PositiveSize
+    height: PositiveSize
+    color: HexColor
+
+
 class CircleCommand(StrictModel):
     """Draw a filled circle centred at (x, y)."""
 
@@ -63,12 +76,54 @@ class CircleCommand(StrictModel):
     color: HexColor
 
 
+class EllipseCommand(StrictModel):
+    """Draw a filled ellipse centred at (x, y)."""
+
+    type: Literal["ellipse"]
+    x: Coordinate
+    y: Coordinate
+    radius_x: PositiveSize
+    radius_y: PositiveSize
+    color: HexColor
+
+
+class EllipseOutlineCommand(StrictModel):
+    """Draw an ellipse outline centred at (x, y)."""
+
+    type: Literal["ellipse_outline"]
+    x: Coordinate
+    y: Coordinate
+    radius_x: PositiveSize
+    radius_y: PositiveSize
+    color: HexColor
+
+
 class PolygonCommand(StrictModel):
     """Draw a filled polygon from an ordered list of integer points."""
 
     type: Literal["polygon"]
     points: Annotated[
         list[Point], Field(min_length=3, max_length=settings.max_polygon_points)
+    ]
+    color: HexColor
+
+
+class PolygonOutlineCommand(StrictModel):
+    """Draw a polygon outline from an ordered list of integer points."""
+
+    type: Literal["polygon_outline"]
+    points: Annotated[
+        list[Point], Field(min_length=3, max_length=settings.max_polygon_points)
+    ]
+    color: HexColor
+
+
+class ClusterCommand(StrictModel):
+    """Draw an intentional group of individual pixels with one color."""
+
+    type: Literal["cluster"]
+    points: Annotated[
+        list[Point], Field(min_length=1, max_length=settings.max_cluster_points)
     ]
     color: HexColor
 
@@ -87,12 +142,30 @@ Command = Annotated[
         PixelCommand,
         LineCommand,
         RectCommand,
+        RectOutlineCommand,
         CircleCommand,
+        EllipseCommand,
+        EllipseOutlineCommand,
         PolygonCommand,
+        PolygonOutlineCommand,
+        ClusterCommand,
         FillCommand,
     ],
     Field(discriminator="type"),
 ]
+
+
+class ArtDirection(StrictModel):
+    """Artistic intent chosen by the model before emitting commands."""
+
+    resource_type: str | None = None
+    silhouette: str | None = None
+    proportions: str | None = None
+    composition: str | None = None
+    materials: str | None = None
+    lighting: str | None = None
+    shadows: str | None = None
+    details: str | None = None
 
 
 class Drawing(StrictModel):
@@ -101,6 +174,8 @@ class Drawing(StrictModel):
     width: Annotated[int, Field(ge=16, le=64)]
     height: Annotated[int, Field(ge=16, le=64)]
     background: HexColor | None = None
+    palette: Palette | None = None
+    art_direction: ArtDirection | None = None
     commands: Annotated[list[Command], Field(min_length=1, max_length=settings.max_commands)]
 
     @model_validator(mode="after")

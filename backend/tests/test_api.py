@@ -20,7 +20,7 @@ from app.gemini.client import GeminiDrawingGenerator, _translate_error
 from app.providers.factory import get_generator
 from app.gemini.prompts import SYSTEM_PROMPT
 from app.main import app
-from tests.conftest import FakeGenerator
+from tests.conftest import FakeGenerator, drawing_payload
 
 SECRET = "super-secret-test-key"
 
@@ -60,11 +60,37 @@ def test_generate_endpoint_with_fake_gemini() -> None:
     assert body["mime_type"] == "image/png"
     assert body["commands"][0]["type"] == "pixel"
     assert SECRET not in response.text
-    assert fake.calls == [("un gato pixelado", SECRET)]
+    assert fake.calls == [("un gato pixelado", SECRET, None)]
 
     image = Image.open(io.BytesIO(base64.b64decode(body["image_base64"])))
     assert image.mode == "RGBA"
     assert image.size == (16, 16)
+
+
+def test_requested_resolution_must_match_generated_drawing() -> None:
+    fake = FakeGenerator()
+    app.dependency_overrides[get_generator] = lambda: fake
+    with client() as http:
+        response = http.post(
+            "/api/generate",
+            json={"api_key": SECRET, "prompt": "un árbol", "size": 32},
+        )
+    assert response.status_code == 422
+    assert fake.calls == [("un árbol", SECRET, 32)]
+
+
+def test_requested_resolution_succeeds_when_provider_matches() -> None:
+    from app.commands.validator import validate_drawing
+
+    fake = FakeGenerator(result=validate_drawing(drawing_payload(width=32, height=32)))
+    app.dependency_overrides[get_generator] = lambda: fake
+    with client() as http:
+        response = http.post(
+            "/api/generate",
+            json={"api_key": SECRET, "prompt": "un árbol", "size": 32},
+        )
+    assert response.status_code == 200
+    assert response.json()["width"] == 32
 
 
 def test_generation_uses_validated_commands_and_real_image() -> None:
@@ -125,7 +151,7 @@ def test_invalid_commands_from_generator_are_rejected() -> None:
     from app.core.errors import CommandValidationError
 
     class BadGenerator:
-        def generate(self, prompt: str, api_key: str):
+        def generate(self, prompt: str, api_key: str, size: int | None = None):
             raise CommandValidationError()
 
     app.dependency_overrides[get_generator] = lambda: BadGenerator()

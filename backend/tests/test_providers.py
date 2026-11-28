@@ -169,6 +169,26 @@ def test_rect_size_alias_is_normalized() -> None:
     assert (result.commands[0].width, result.commands[0].height) == (4, 3)  # type: ignore[attr-defined]
 
 
+def test_requested_size_is_sent_to_provider_and_enforced() -> None:
+    captured: dict[str, object] = {}
+    drawing_32 = json.dumps(drawing_payload(width=32, height=32))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return _openai_response(drawing_32)
+
+    generator = _openai_generator(handler)
+    result = generator.generate("un árbol", "clave-de-prueba", size=32)
+    assert (result.width, result.height) == (32, 32)
+    system = captured["body"]["messages"][0]["content"]  # type: ignore[index]
+    assert "32x32" in system
+
+
+def test_wrong_expected_size_is_rejected() -> None:
+    with pytest.raises(CommandValidationError):
+        parse_drawing_text(DRAWING_JSON, expected_size=32)
+
+
 def test_normalization_does_not_invent_dimensions() -> None:
     payload = json.dumps(
         {"background": None, "commands": drawing_payload()["commands"]}

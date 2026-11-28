@@ -28,8 +28,8 @@ class FakeGenerator:
         self.error = error
         self.calls: list[tuple[str, str]] = []
 
-    def generate(self, prompt: str, api_key: str) -> Any:
-        self.calls.append((prompt, api_key))
+    def generate(self, prompt: str, api_key: str, size: int | None = None) -> Any:
+        self.calls.append((prompt, api_key, size))
         if self.error is not None:
             raise self.error
         return self.result

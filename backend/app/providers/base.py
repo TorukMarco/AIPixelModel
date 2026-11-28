@@ -8,4 +8,6 @@ from app.commands.models import Drawing
 
 
 class DrawingGenerator(Protocol):
-    def generate(self, prompt: str, api_key: str) -> Drawing: ...
+    def generate(
+        self, prompt: str, api_key: str, size: int | None = None
+    ) -> Drawing: ...

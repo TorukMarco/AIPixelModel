@@ -7,7 +7,7 @@ import httpx
 from app.commands.models import Drawing
 from app.core.config import settings
 from app.core.errors import ConfigurationError, GeminiConnectionError, InvalidResponseError
-from app.gemini.prompts import SYSTEM_PROMPT
+from app.gemini.prompts import build_system_prompt
 from app.providers.base import DrawingGenerator
 from app.providers.errors import map_http_error
 from app.providers.parsing import parse_drawing_text
@@ -24,7 +24,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         self.base_url = (base_url or settings.openai_base_url).rstrip("/")
         self._client = client or httpx.Client(timeout=settings.provider_timeout_seconds)
 
-    def generate(self, prompt: str, api_key: str) -> Drawing:
+    def generate(self, prompt: str, api_key: str, size: int | None = None) -> Drawing:
         if not self.model:
             raise ConfigurationError(
                 "Falta AI_MODEL. Configura el ID exacto del modelo de texto a utilizar."
@@ -40,7 +40,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                 json={
                     "model": self.model,
                     "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "system", "content": build_system_prompt(size)},
                         {"role": "user", "content": prompt},
                     ],
                     "response_format": {"type": "json_object"},
@@ -59,4 +59,4 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         except (ValueError, TypeError, KeyError, IndexError):
             raise InvalidResponseError() from None
 
-        return parse_drawing_text(text)
+        return parse_drawing_text(text, expected_size=size)
