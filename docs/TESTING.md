@@ -81,4 +81,10 @@ La simulación existe exclusivamente en las pruebas. En producción,
 `AI_PROVIDER` (Gemini, OpenAI-compatible o Anthropic). No hay un modo de
 demostración ni resultados de ejemplo en la interfaz.
 
-Resultado actual: **96 pruebas pasan**.
+### Frontend
+
+`frontend/tests/pixelEditor.test.ts` (Vitest, 6 pruebas): pintado, borrado,
+cuentagotas, deshacer/rehacer, coordenadas fuera de límites y conservación del
+registro de ediciones manuales tras un patch de IA.
+
+Resultado actual: **122 pruebas backend + 6 pruebas frontend pasan**.

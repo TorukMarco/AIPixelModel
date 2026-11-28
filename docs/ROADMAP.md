@@ -1,6 +1,6 @@
 # AIPixelModel — Hoja de ruta 0.2
 
-Estado: **FASE 1 completada**, FASE 2 (motor backend) completada, FASE 3 (backend de patches) completada, fases 4–5 pendientes.
+Estado: **FASES 1–4 completadas** (auditoría, motor, patches y editor), FASE 5 pendiente.
 
 ## FASE 1 — Auditoría (completada)
 
@@ -28,7 +28,7 @@ Estado: **FASE 1 completada**, FASE 2 (motor backend) completada, FASE 3 (backen
 - Modificaciones mediante IA como patches sobre la imagen actual, sin regenerar el recurso completo.
 - Pruebas con proveedor simulado; sin gasto de cuota.
 
-## FASE 4 — Editor (pendiente)
+## FASE 4 — Editor (completada)
 
 - Herramientas: lápiz, borrador, selector de color, zoom, cuadrícula, deshacer, rehacer.
 - Estado editable: buffer RGBA real + historial + comandos originales + ediciones manuales.

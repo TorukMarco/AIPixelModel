@@ -2,6 +2,8 @@ import type {
   ApiErrorBody,
   GeneratedImage,
   GenerateRequest,
+  ModifyRequest,
+  ModifyResponse,
 } from "@/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -16,15 +18,13 @@ export class PixelForgeApiError extends Error {
   }
 }
 
-export async function generatePixelArt(
-  request: GenerateRequest,
-): Promise<GeneratedImage> {
+async function postJson<T>(path: string, body: unknown, fallback: string): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/api/generate`, {
+    response = await fetch(`${API_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
+      body: JSON.stringify(body),
     });
   } catch {
     throw new PixelForgeApiError(
@@ -36,29 +36,54 @@ export async function generatePixelArt(
 
   if (!response.ok) {
     const error = (data as ApiErrorBody | null)?.error;
-    throw new PixelForgeApiError(
-      error?.message ?? "No se pudo generar el dibujo. Inténtalo de nuevo.",
-      error?.code,
-    );
+    throw new PixelForgeApiError(error?.message ?? fallback, error?.code);
   }
 
+  if (!data || typeof data !== "object") {
+    throw new PixelForgeApiError("El backend devolvió una respuesta incompleta.");
+  }
+
+  return data as T;
+}
+
+function checkImage(result: GeneratedImage | ModifyResponse): void {
   if (
-    !data ||
-    typeof (data as GeneratedImage).image_base64 !== "string" ||
-    typeof (data as GeneratedImage).width !== "number" ||
-    typeof (data as GeneratedImage).height !== "number" ||
-    typeof (data as GeneratedImage).filename !== "string"
+    typeof result.image_base64 !== "string" ||
+    typeof result.width !== "number" ||
+    typeof result.height !== "number" ||
+    typeof result.filename !== "string"
   ) {
     throw new PixelForgeApiError(
       "El backend devolvió una respuesta incompleta. Inténtalo de nuevo.",
     );
   }
-
-  if ((data as GeneratedImage).width > 64 || (data as GeneratedImage).height > 64) {
+  if (result.width > 64 || result.height > 64) {
     throw new PixelForgeApiError(
       "El dibujo generado supera el límite de 64 × 64 píxeles.",
     );
   }
+}
 
-  return data as GeneratedImage;
+export async function generatePixelArt(
+  request: GenerateRequest,
+): Promise<GeneratedImage> {
+  const result = await postJson<GeneratedImage>(
+    "/api/generate",
+    request,
+    "No se pudo generar el dibujo. Inténtalo de nuevo.",
+  );
+  checkImage(result);
+  return result;
+}
+
+export async function modifyPixelArt(
+  request: ModifyRequest,
+): Promise<ModifyResponse> {
+  const result = await postJson<ModifyResponse>(
+    "/api/modify",
+    request,
+    "No se pudo aplicar la modificación. Inténtalo de nuevo.",
+  );
+  checkImage(result);
+  return result;
 }

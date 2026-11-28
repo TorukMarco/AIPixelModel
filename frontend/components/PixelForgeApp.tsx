@@ -2,16 +2,29 @@
 
 import { useState, type FormEvent } from "react";
 
+import EditorToolbar from "@/components/EditorToolbar";
 import PixelCanvas from "@/components/PixelCanvas";
-import { generatePixelArt, PixelForgeApiError } from "@/services/api";
-import type { GeneratedImage } from "@/types";
+import { generatePixelArt, modifyPixelArt, PixelForgeApiError } from "@/services/api";
+import type { GeneratedImage, Resolution } from "@/types";
+import { usePixelEditor } from "@/hooks/usePixelEditor";
+
+const ZOOM_FOR_SIZE: Record<Resolution, number> = { 16: 16, 32: 8, 64: 4 };
 
 export default function PixelForgeApp() {
   const [apiKey, setApiKey] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [size, setSize] = useState<Resolution>(32);
   const [image, setImage] = useState<GeneratedImage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+
+  const [patchPrompt, setPatchPrompt] = useState("");
+  const [isPatching, setIsPatching] = useState(false);
+  const [previousImage, setPreviousImage] = useState<GeneratedImage | null>(null);
+
+  const [zoom, setZoom] = useState(8);
+  const [grid, setGrid] = useState(true);
+  const editor = usePixelEditor(image);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,8 +46,10 @@ export default function PixelForgeApp() {
     setApiKey(""); // La clave no permanece visible tras enviarla.
 
     try {
-      const result = await generatePixelArt({ api_key: key, prompt: description });
+      const result = await generatePixelArt({ api_key: key, prompt: description, size });
       setImage(result);
+      setPreviousImage(null);
+      setZoom(ZOOM_FOR_SIZE[size]);
     } catch (caught) {
       setError(
         caught instanceof PixelForgeApiError || caught instanceof Error
@@ -46,10 +61,79 @@ export default function PixelForgeApp() {
     }
   }
 
+  async function handleModify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isPatching || !image) return;
+
+    const key = apiKey.trim();
+    const instruction = patchPrompt.trim();
+    if (!key) {
+      setError("Vuelve a pegar tu API key para aplicar la modificación.");
+      return;
+    }
+    if (!instruction) {
+      setError("Describe el cambio que quieres aplicar.");
+      return;
+    }
+    const currentBase64 = editor.getBase64();
+    if (!currentBase64) {
+      setError("No se pudo leer el estado actual del dibujo.");
+      return;
+    }
+
+    setError(null);
+    setIsPatching(true);
+    setApiKey("");
+
+    try {
+      const result = await modifyPixelArt({
+        api_key: key,
+        prompt: instruction,
+        drawing: {
+          width: image.width,
+          height: image.height,
+          background: image.background,
+          palette: image.palette,
+          commands: image.commands,
+        },
+        image_base64: currentBase64,
+        manual_edits: editor.manualEdits,
+        size: image.width as Resolution,
+      });
+
+      setPreviousImage({ ...image, image_base64: currentBase64 });
+      setImage({
+        ...image,
+        width: result.width,
+        height: result.height,
+        commands: [...image.commands, ...result.applied_commands],
+        image_base64: result.image_base64,
+        filename: result.filename,
+      });
+      setPatchPrompt("");
+    } catch (caught) {
+      setError(
+        caught instanceof PixelForgeApiError || caught instanceof Error
+          ? caught.message
+          : "Ocurrió un error inesperado al aplicar el cambio.",
+      );
+    } finally {
+      setIsPatching(false);
+    }
+  }
+
+  function handlePointer(x: number, y: number) {
+    if (!image) return;
+    if (editor.tool === "picker") editor.pickAt(x, y);
+    else editor.applyAt(x, y);
+  }
+
   function handleDownload() {
     if (!image) return;
+    const base64 = editor.getBase64();
+    if (!base64) return;
     const link = document.createElement("a");
-    link.href = `data:image/png;base64,${image.image_base64}`;
+    link.href = `data:image/png;base64,${base64}`;
     link.download = image.filename;
     document.body.appendChild(link);
     link.click();
@@ -61,7 +145,7 @@ export default function PixelForgeApp() {
       <section className="app-card" aria-labelledby="app-title">
         <header className="app-header">
           <h1 id="app-title">AIPixelModel</h1>
-          <p>Crea pixel art con tu IA y descárgalo como PNG.</p>
+          <p>Crea y edita pixel art ambiental con tu IA.</p>
         </header>
 
         <form className="controls" onSubmit={handleCreate}>
@@ -75,7 +159,7 @@ export default function PixelForgeApp() {
               placeholder="Pega aquí tu API key"
               autoComplete="off"
               spellCheck={false}
-              disabled={isGenerating}
+              disabled={isGenerating || isPatching}
               required
             />
           </div>
@@ -86,15 +170,29 @@ export default function PixelForgeApp() {
               id="prompt"
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder="Describe el dibujo que quieres generar…"
-              rows={5}
+              placeholder="Árbol antiguo de fantasía, roca con cristales, pozo de piedra…"
+              rows={4}
               maxLength={1000}
-              disabled={isGenerating}
+              disabled={isGenerating || isPatching}
               required
             />
           </div>
 
-          <button className="primary-button" type="submit" disabled={isGenerating}>
+          <div className="field">
+            <label htmlFor="size">Resolución</label>
+            <select
+              id="size"
+              value={size}
+              onChange={(event) => setSize(Number(event.target.value) as Resolution)}
+              disabled={isGenerating || isPatching}
+            >
+              <option value={16}>16 × 16</option>
+              <option value={32}>32 × 32</option>
+              <option value={64}>64 × 64</option>
+            </select>
+          </div>
+
+          <button className="primary-button" type="submit" disabled={isGenerating || isPatching}>
             {isGenerating ? "Generando…" : "Crear"}
           </button>
 
@@ -106,17 +204,76 @@ export default function PixelForgeApp() {
         </form>
 
         <div className="preview">
+          <EditorToolbar
+            tool={editor.tool}
+            setTool={editor.setTool}
+            color={editor.color}
+            setColor={editor.setColor}
+            palette={image?.palette ?? []}
+            zoom={zoom}
+            setZoom={setZoom}
+            grid={grid}
+            setGrid={setGrid}
+            undo={editor.undo}
+            redo={editor.redo}
+            canUndo={(editor.state?.past.length ?? 0) > 0}
+            canRedo={(editor.state?.future.length ?? 0) > 0}
+            disabled={!image || isGenerating || isPatching}
+          />
+
           <div className="canvas-frame">
-            <PixelCanvas image={image} />
+            <PixelCanvas
+              image={image}
+              canvasRef={editor.canvasRef}
+              zoom={zoom}
+              grid={grid}
+              onPointer={handlePointer}
+            />
           </div>
+
+          <form className="patch-form" onSubmit={handleModify}>
+            <label htmlFor="patch-prompt">Modificar con IA</label>
+            <textarea
+              id="patch-prompt"
+              value={patchPrompt}
+              onChange={(event) => setPatchPrompt(event.target.value)}
+              placeholder="Oscurece la parte inferior, añade raíces, cambia a tonos otoñales…"
+              rows={2}
+              maxLength={500}
+              disabled={!image || isGenerating || isPatching}
+            />
+            <button
+              className="secondary-button"
+              type="submit"
+              disabled={!image || isGenerating || isPatching}
+            >
+              {isPatching ? "Aplicando…" : "Aplicar cambio"}
+            </button>
+          </form>
+
+          {previousImage && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                setImage(previousImage);
+                setPreviousImage(null);
+                setError(null);
+              }}
+            >
+              Recuperar estado anterior
+            </button>
+          )}
+
           <button
             className="secondary-button"
             type="button"
             onClick={handleDownload}
-            disabled={!image || isGenerating}
+            disabled={!image || isGenerating || isPatching}
           >
             Descargar PNG
           </button>
+
           {image && (
             <p className="resolution">
               Resolución: {image.width} × {image.height} píxeles
