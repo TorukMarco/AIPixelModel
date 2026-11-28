@@ -26,7 +26,8 @@ complejo.
 
 ## Seguridad y errores
 
-- La clave se envía al backend solo al pulsar «Crear» y se borra del campo al enviarla.
+- La clave se envía al backend al crear o modificar; se borra del campo visible y
+  se mantiene solo en memoria de la sesión para reutilizarla sin volver a pegarla.
 - No se guarda en localStorage, sessionStorage, cookies, archivos ni logs.
 - No se incluye ninguna clave real en el código.
 - CORS limitado a `http://localhost:3000` y `http://127.0.0.1:3000`.

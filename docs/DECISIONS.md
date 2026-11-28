@@ -35,6 +35,14 @@ El selector envía `size` en la request. El backend obliga a que el `Drawing` de
 
 La clave sigue viajando solo en la petición, se borra del campo al enviar y no se guarda ni se registra. La validación estricta continúa ejecutándose antes de cualquier renderizado. No se añaden dependencias exclusivas del proveedor al motor de dibujo.
 
+## D10. Clave única por sesión, solo en memoria
+
+La clave se captura en un `useRef` del componente (memoria de la pestaña). El
+campo visible se vacía tras el primer envío; las siguientes generaciones y
+modificaciones reutilizan la clave en memoria sin volver a pegarla. Escribir una
+clave nueva la reemplaza. No se usa localStorage, sessionStorage, cookies ni
+archivos, y al cerrar o recargar la página la clave desaparece.
+
 ## D9. Pruebas sin cuota
 
 Todas las pruebas automáticas usan generadores simulados y transportes HTTP simulados. La evaluación artística real queda condicionada a una clave proporcionada por el usuario fuera del repositorio.

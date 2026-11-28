@@ -87,4 +87,7 @@ demostración ni resultados de ejemplo en la interfaz.
 cuentagotas, deshacer/rehacer, coordenadas fuera de límites y conservación del
 registro de ediciones manuales tras un patch de IA.
 
-Resultado actual: **122 pruebas backend + 6 pruebas frontend pasan**.
+`frontend/tests/sessionKey.test.ts` (Vitest, 3 pruebas): clave recién pegada,
+reutilización de la clave en memoria y rechazo cuando no hay ninguna.
+
+Resultado actual: **122 pruebas backend + 9 pruebas frontend pasan**.

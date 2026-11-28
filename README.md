@@ -100,7 +100,7 @@ for model in client.models.list():
 
 - **Anthropic:** [console.anthropic.com](https://console.anthropic.com/) → **API Keys** y copia el ID del modelo en `AI_MODEL`.
 
-La clave se introduce en la aplicación en cada uso; no se guarda en el navegador ni en el servidor. **Nunca pegues una clave real en un chat ni en un archivo del repositorio:** si lo has hecho, revócala y crea una nueva.
+La clave se pega **una sola vez por sesión**: se conserva solo en memoria de la pestaña y se reutiliza para generaciones y modificaciones. No se guarda en localStorage, sessionStorage, cookies ni archivos; al cerrar o recargar la página se olvida. Si escribes otra clave, sustituye a la anterior. **Nunca pegues una clave real en un chat ni en un archivo del repositorio:** si lo has hecho, revócala y crea una nueva.
 
 ## Primera generación real
 

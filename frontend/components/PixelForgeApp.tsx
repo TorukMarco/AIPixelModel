@@ -1,17 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import EditorToolbar from "@/components/EditorToolbar";
 import PixelCanvas from "@/components/PixelCanvas";
 import { generatePixelArt, modifyPixelArt, PixelForgeApiError } from "@/services/api";
 import type { GeneratedImage, Resolution } from "@/types";
 import { usePixelEditor } from "@/hooks/usePixelEditor";
+import { resolveApiKey } from "@/lib/sessionKey";
 
 const ZOOM_FOR_SIZE: Record<Resolution, number> = { 16: 16, 32: 8, 64: 4 };
 
 export default function PixelForgeApp() {
   const [apiKey, setApiKey] = useState("");
+  // Solo memoria de la pestaña: se pierde al cerrar o recargar.
+  const sessionKeyRef = useRef<string | null>(null);
+  const [hasKey, setHasKey] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState<Resolution>(32);
   const [image, setImage] = useState<GeneratedImage | null>(null);
@@ -30,12 +34,14 @@ export default function PixelForgeApp() {
     event.preventDefault();
     if (isGenerating) return;
 
-    const key = apiKey.trim();
+    const key = resolveApiKey(apiKey, sessionKeyRef.current);
     const description = prompt.trim();
     if (!key) {
       setError("Introduce tu API key de IA.");
       return;
     }
+    sessionKeyRef.current = key;
+    setHasKey(true);
     if (!description) {
       setError("Escribe qué quieres crear.");
       return;
@@ -65,12 +71,14 @@ export default function PixelForgeApp() {
     event.preventDefault();
     if (isPatching || !image) return;
 
-    const key = apiKey.trim();
+    const key = resolveApiKey(apiKey, sessionKeyRef.current);
     const instruction = patchPrompt.trim();
     if (!key) {
-      setError("Vuelve a pegar tu API key para aplicar la modificación.");
+      setError("Introduce tu API key de IA para aplicar la modificación.");
       return;
     }
+    sessionKeyRef.current = key;
+    setHasKey(true);
     if (!instruction) {
       setError("Describe el cambio que quieres aplicar.");
       return;
@@ -156,12 +164,17 @@ export default function PixelForgeApp() {
               type="password"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder="Pega aquí tu API key"
+              placeholder={hasKey ? "Clave cargada en esta sesión" : "Pega aquí tu API key"}
               autoComplete="off"
               spellCheck={false}
               disabled={isGenerating || isPatching}
-              required
             />
+            {hasKey && (
+              <p className="key-status">
+                Clave cargada solo en esta sesión. Se olvida al cerrar o recargar.
+                Escribe otra clave para reemplazarla.
+              </p>
+            )}
           </div>
 
           <div className="field">

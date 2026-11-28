@@ -21,6 +21,6 @@
 - La evaluación artística real (cinco instrucciones de referencia) requiere una clave del usuario; sin ella solo se ha validado técnicamente con un proveedor simulado. Ver `docs/ART_EVALUATION.md`.
 - El historial de edición se limita a 50 instantáneas y el registro de ediciones manuales a 200 entradas para no consumir memoria excesiva.
 - Deshacer/rehacer actúa sobre el buffer de píxeles; el registro enviado como contexto al proveedor incluye todas las ediciones manuales de la sesión, incluso las ya deshechas.
-- No hay persistencia entre recargas de página: el estado editable vive en memoria.
+- No hay persistencia entre recargas de página: el estado editable y la clave API viven en memoria; al recargar hay que pegar la clave de nuevo.
 - Anthropic no tiene modo JSON nativo; una respuesta mal formada se rechaza.
 - No se hará push a GitHub sin autorización explícita.
