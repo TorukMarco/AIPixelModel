@@ -9,17 +9,18 @@
 - `docs/TESTING.md` afirmaba que producción usaba siempre `GeminiDrawingGenerator`; se corrige en esta fase.
 - Advertencias no bloqueantes: `DeprecationWarning` de `google-genai`, aviso de Starlette sobre `httpx` en `TestClient`.
 
-## Pérdida de información detectada
+## Pérdida de información detectada (resuelta en 0.2)
 
-- `GenerateResponse` no devuelve `background`; el frontend recibe `commands` pero no los consume. Hoy el estado editable no existe: solo un PNG Base64.
-- No hay prompt, proveedor/modelo ni metadatos de generación en la respuesta.
-- Un píxel transparente original no se distingue de uno borrado en el PNG plano.
+- `GenerateResponse` ahora devuelve `background`, `palette` y `art_direction`,
+  además de `commands`. El frontend conserva esos datos y el buffer editable.
+- El estado editable ya existe en cliente (`usePixelEditor`) y se envía como
+  contexto a `/api/modify`.
 
-## Riesgos de la 0.2
+## Limitaciones actuales
 
-- Mantener la compatibilidad del contrato `POST /api/generate` y de los códigos de error.
-- Evitar que un patch de IA reemplace silenciosamente ediciones manuales.
-- La edición en cliente debe actuar sobre píxeles reales sin alterar las dimensiones lógicas; el grid y el zoom son solo visuales.
-- El historial de ediciones debe tener un límite para no consumir memoria excesiva.
-- La evaluación artística real (cinco instrucciones de referencia) requiere una clave del usuario; sin ella solo se puede validar técnicamente con mocks. No se inventarán resultados visuales.
+- La evaluación artística real (cinco instrucciones de referencia) requiere una clave del usuario; sin ella solo se ha validado técnicamente con un proveedor simulado. Ver `docs/ART_EVALUATION.md`.
+- El historial de edición se limita a 50 instantáneas y el registro de ediciones manuales a 200 entradas para no consumir memoria excesiva.
+- Deshacer/rehacer actúa sobre el buffer de píxeles; el registro enviado como contexto al proveedor incluye todas las ediciones manuales de la sesión, incluso las ya deshechas.
+- No hay persistencia entre recargas de página: el estado editable vive en memoria.
+- Anthropic no tiene modo JSON nativo; una respuesta mal formada se rechaza.
 - No se hará push a GitHub sin autorización explícita.

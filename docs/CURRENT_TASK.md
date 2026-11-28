@@ -5,6 +5,18 @@
 - Repositorio inspeccionado, 96/96 pruebas pasan, tag de respaldo `v0.1.0-mvp`.
 - Plan registrado en `docs/ROADMAP.md`, decisiones en `docs/DECISIONS.md` y riesgos en `docs/KNOWN_ISSUES.md`.
 
+## FASES 2–5 — Implementadas y verificadas técnicamente
+
+- Motor DSL ampliado a 11 comandos, paletas y dirección artística; resolución
+  16/32/64 seleccionable y obligatoria en la respuesta.
+- `POST /api/modify` aplica patches sobre la imagen actual y preserva ediciones manuales.
+- Editor frontend con lápiz, borrador, cuentagotas, zoom, cuadrícula, undo/redo,
+  modificación por IA y recuperación del estado anterior.
+- 122 pruebas backend + 6 frontend; typecheck y build correctos.
+- Verificación visual end-to-end con proveedor simulado (sin clave real):
+  resoluciones, edición, undo/redo, patch, recuperación, zoom/grid y PNG RGBA.
+- **Pendiente:** evaluación artística con una clave real; ver `docs/ART_EVALUATION.md`.
+
 ## MVP 0.1 completado (conservado)
 
 - Estructura `frontend/`, `backend/`, `docs/` creada desde cero.

@@ -1,13 +1,14 @@
-# AIPixelModel — MVP 0.1
+# AIPixelModel — Pixel art asistido por IA 0.2
 
 Repositorio: **https://github.com/TorukMarco/AIPixelModel**
 
 Aplicación web local que convierte una descripción en texto en **pixel art real**:
 un modelo de IA generativa devuelve comandos de dibujo estructurados, el backend
-los valida y Pillow renderiza un PNG RGBA de hasta 64 × 64 píxeles. Soporta tres
-proveedores: Gemini, OpenAI-compatible (OpenAI, OpenRouter, Groq, etc.) y
-Anthropic. La interfaz solo tiene cuatro elementos: API key, descripción, botón
-«Crear» y lienzo con descarga PNG.
+los valida y Pillow renderiza un PNG RGBA de 16 × 16, 32 × 32 o 64 × 64 píxeles.
+La versión 0.2 añade edición manual (lápiz, borrador, cuentagotas, zoom,
+cuadrícula, deshacer y rehacer) y modificaciones locales mediante IA que
+conservan los cambios hechos a mano. Soporta tres proveedores: Gemini,
+OpenAI-compatible (OpenAI, OpenRouter, Groq, etc.) y Anthropic.
 
 ## Requisitos
 
@@ -118,9 +119,20 @@ rechaza por completo: no se muestra ninguna imagen parcial como resultado correc
 
 ## Descargar el PNG
 
-Tras una generación correcta, pulsa **Descargar PNG**. Se guarda el PNG original
-devuelto por el backend (por ejemplo `aipixelmodel-64x64.png`), con transparencia
-y con la resolución lógica exacta (16 × 16, 32 × 32 o 64 × 64), no el tamaño ampliado en pantalla.
+Tras generar o editar, pulsa **Descargar PNG**. Se guarda el estado actual del
+canvas (por ejemplo `aipixelmodel-64x64.png`), con transparencia y con la
+resolución lógica exacta (16 × 16, 32 × 32 o 64 × 64), no el tamaño ampliado en pantalla.
+
+## Edición y modificaciones con IA
+
+- Selecciona la resolución 16 × 16, 32 × 32 o 64 × 64 antes de pulsar **Crear**.
+- Usa **Lápiz**, **Borrador** o **Cuentagotas** y elige un color de la paleta.
+- **Zoom** cambia solo el tamaño visual; **Cuadrícula** dibuja una línea por píxel lógico.
+- **Deshacer** y **Rehacer** funcionan sobre el buffer RGBA real.
+- Para cambios por IA, escribe la instrucción en «Modificar con IA», vuelve a pegar
+  tu API key y pulsa **Aplicar cambio**. El backend aplica un patch sobre la imagen
+  actual, por lo que conserva tus ediciones manuales. «Recuperar estado anterior»
+  revierte esa modificación.
 
 ## Pruebas
 
@@ -131,6 +143,7 @@ python -m pytest tests -q
 
 ```powershell
 cd frontend
+npm test
 npm run typecheck
 npm run build
 ```
@@ -147,7 +160,7 @@ las pruebas: la interfaz siempre llama al backend real.
 - `backend/app/gemini/` — cliente `google-genai`, prompt de sistema y esquema JSON para Gemini.
 - `backend/app/commands/` — lenguaje de comandos tipado y validación estricta.
 - `backend/app/renderer/` — motor Pillow y codificación PNG en Base64.
-- `docs/` — requisitos, arquitectura, comandos, pruebas y estado de la tarea.
+- `docs/` — requisitos, arquitectura, comandos, pruebas, hoja de ruta, decisiones, incidencias y evaluación artística.
 
 El flujo completo y las decisiones de seguridad están en `docs/ARCHITECTURE.md`.
 El formato de comandos está en `docs/PIXEL_COMMANDS.md`.

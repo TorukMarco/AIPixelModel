@@ -41,7 +41,11 @@ export default function PixelCanvas({
 
   function handleDown(event: PointerEvent<HTMLCanvasElement>) {
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic pointers do not have a capture target; editing still works.
+    }
     drawing.current = true;
     const { x, y } = coordinates(event);
     onPointer(x, y);
@@ -55,8 +59,12 @@ export default function PixelCanvas({
 
   function handleUp(event: PointerEvent<HTMLCanvasElement>) {
     drawing.current = false;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore synthetic pointer cleanup errors.
     }
   }
 

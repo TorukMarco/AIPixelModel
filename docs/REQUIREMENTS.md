@@ -9,8 +9,10 @@ La aplicación tiene exactamente cuatro elementos funcionales en una única pant
 3. Botón «Crear» (estado de carga, sin solicitudes duplicadas).
 4. Lienzo de pixel art con botón «Descargar PNG».
 
-No hay menús, paneles secundarios, cuentas, configuración avanzada, galerías,
-capas, historial ni herramientas manuales.
+En 0.1 no había menús, paneles secundarios, cuentas, configuración avanzada,
+galerías, capas, historial ni herramientas manuales. La versión 0.2 añade un
+editor básico y modificaciones por IA, sin convertir la interfaz en un editor
+complejo.
 
 ## Restricciones funcionales
 
@@ -44,3 +46,20 @@ capas, historial ni herramientas manuales.
 7. «Descargar PNG» funciona y conserva transparencia y resolución.
 8. Los errores se comunican correctamente.
 9. Las pruebas automáticas pasan (96 pruebas).
+
+## Ampliación 0.2
+
+- Categorías: recursos ambientales individuales (árboles, arbustos, flores,
+  plantas, hierba, rocas, minerales, cristales, hongos, troncos, barriles,
+  vallas, pozos, señales, mobiliario exterior, casas, ruinas, muros, torres).
+  No se incluyen tilesets, mapas, escenarios, animaciones ni spritesheets.
+- Resolución seleccionable: 16 × 16, 32 × 32 y 64 × 64, obligatoria en la respuesta.
+- Dirección artística estructurada: tipo, silueta, proporciones, composición,
+  paleta, materiales, iluminación, sombras y detalles.
+- DSL ampliado: 11 comandos (añade contornos, elipses y clusters) con paleta validada.
+- Editor manual: lápiz, borrador, selector de color, zoom, cuadrícula, deshacer y rehacer.
+- Modificación por IA mediante patches que preservan ediciones manuales, con
+  posibilidad de recuperar el estado anterior.
+- Exportación desde el canvas editado, conservando resolución y transparencia.
+- Pruebas: 122 backend + 6 frontend, sin consumir cuota real.
+- Evaluación artística real pendiente de una clave del usuario (ver `ART_EVALUATION.md`).

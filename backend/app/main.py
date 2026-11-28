@@ -11,7 +11,7 @@ from app.api.routes import router
 from app.core.config import settings
 from app.core.errors import AppError
 
-app = FastAPI(title="AIPixelModel", version="0.1.0")
+app = FastAPI(title="AIPixelModel", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,

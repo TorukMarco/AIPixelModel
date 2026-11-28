@@ -1,6 +1,6 @@
 # AIPixelModel — Hoja de ruta 0.2
 
-Estado: **FASES 1–4 completadas** (auditoría, motor, patches y editor), FASE 5 pendiente.
+Estado: **FASES 1–5 completadas técnicamente**. Pendiente la evaluación artística con clave real.
 
 ## FASE 1 — Auditoría (completada)
 
@@ -35,7 +35,7 @@ Estado: **FASES 1–4 completadas** (auditoría, motor, patches y editor), FASE 
 - Descarga desde el buffer editado, conservando resolución lógica y transparencia.
 - Pruebas unitarias del estado del editor.
 
-## FASE 5 — Integración y validación (pendiente)
+## FASE 5 — Integración y validación (completada técnicamente)
 
 - Pruebas completas backend + frontend; typecheck y build.
 - Evaluación artística de las cinco instrucciones de referencia en 16/32/64.

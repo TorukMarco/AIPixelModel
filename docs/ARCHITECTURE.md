@@ -4,7 +4,8 @@
 
 ```
 navegador (Next.js / React / TypeScript)
-   │  POST /api/generate { api_key, prompt }
+   │  POST /api/generate { api_key, prompt, size }
+   │  POST /api/modify   { api_key, prompt, drawing, image_base64, manual_edits }
    ▼
 FastAPI  (app/main.py, app/api)
    │  DrawingGenerator (inyectado según AI_PROVIDER)
@@ -22,6 +23,9 @@ Renderer (app/renderer): Pillow RGBA → PNG Base64
    │  respuesta JSON
    ▼
 canvas HTML (16/32/64 píxeles reales, escalado pixelated)
+   │  buffer RGBA editable + historial local
+   ▼
+PNG desde el canvas editado (descarga)
 ```
 
 ## Flujo de una generación
@@ -32,7 +36,9 @@ canvas HTML (16/32/64 píxeles reales, escalado pixelated)
 2. `POST /api/generate` valida el cuerpo con Pydantic (longitudes y no vacío).
    El manejador de `RequestValidationError` devuelve un mensaje genérico y no
    incluye los valores de entrada, para no filtrar la clave.
-3. `app.providers.factory.get_generator()` elige el adaptador configurado en
+3. El selector de resolución envía `size` (16/32/64). El prompt del sistema indica
+   obligatoriamente ese tamaño y `validate_drawing(..., expected_size)` lo exige.
+4. `app.providers.factory.get_generator()` elige el adaptador configurado en
    `AI_PROVIDER`. Cada adaptador usa la clave **solo en esa petición**: nunca se
    guarda en estado del módulo, disco ni base de datos.
    - Gemini: `genai.Client(api_key=...)` con `response_json_schema`.
@@ -40,18 +46,42 @@ canvas HTML (16/32/64 píxeles reales, escalado pixelated)
      `Authorization: Bearer …` y `response_format: {"type": "json_object"}`.
    - Anthropic: `POST {ANTHROPIC_BASE_URL}/messages` con `x-api-key` y
      `anthropic-version`.
-4. `app/providers/parsing.py` convierte el texto recibido en JSON: acepta un
+5. `app/providers/parsing.py` convierte el texto recibido en JSON: acepta un
    envoltorio ` ```json … ``` ` y extrae el objeto `{...}` aunque haya texto
    alrededor. `app/providers/normalization.py` mapea alias conocidos (`size`,
    `dimensions`, `resolution`, `canvas`; `size` en `rect`/`circle`) a los campos
    del contrato, sin inventar valores ni ocultar campos desconocidos. Después se
    valida con `validate_drawing`.
-5. `validate_drawing` aplica el esquema estricto (sin campos extra, tipos exactos,
-   colores `#RRGGBB`, tamaños 16/32/64, máximo 512 comandos) y verifica que todas
-   las operaciones estén dentro del lienzo.
-6. `render` dibuja sobre `Image.new("RGBA", ...)`; `encode_png_base64` devuelve
-   el PNG original. El frontend lo pinta en un `<canvas>` sin suavizado y lo
-   usa tal cual para la descarga.
+6. `validate_drawing` aplica el esquema estricto (sin campos extra, tipos exactos,
+   colores `#RRGGBB`, paleta opcional, tamaños 16/32/64, máximo 512 comandos) y
+   verifica que todas las operaciones estén dentro del lienzo.
+7. `render` dibuja sobre `Image.new("RGBA", ...)`; `encode_png_base64` devuelve
+   el PNG original. El frontend lo pinta en un `<canvas>` sin suavizado, mantiene
+   un buffer RGBA editable con historial y descarga el estado actual del canvas.
+
+## Flujo de una modificación por IA
+
+1. El usuario escribe una instrucción local y vuelve a pegar su API key.
+2. `POST /api/modify` valida el `Drawing` actual y la imagen RGBA enviada desde el
+   canvas, comprobando que coinciden en resolución.
+3. El adaptador configurado genera un patch con `PATCH_SYSTEM_PROMPT` y el estado
+   actual como contexto (comandos, paleta y ediciones manuales).
+4. `validate_patch` valida los comandos del patch contra el lienzo y la paleta
+   actuales. `render_over` los aplica **sobre** la imagen recibida, sin borrarla.
+5. La respuesta incluye los comandos aplicados y el nuevo PNG. El frontend guarda
+   la imagen anterior para poder recuperarla y continúa editando sobre la nueva.
+
+## Estado editable
+
+- Backend: `Drawing` (`width`, `height`, `background`, `palette`, `art_direction`,
+  `commands`) es la fuente semántica. `GenerateResponse` expone todos esos campos.
+- Frontend: `usePixelEditor` mantiene un buffer `Uint8ClampedArray` RGBA real,
+  pilas de undo/redo (máximo 50 instantáneas) y el registro de ediciones manuales.
+- `lib/pixelEditor.ts` contiene la lógica pura: pintar, borrar, leer color,
+  deshacer, rehacer y conservar el contexto manual para patches posteriores.
+- El zoom y la cuadrícula son capas visuales; no cambian `canvas.width/height`.
+- La descarga usa `canvas.toDataURL("image/png")`, por lo que incluye las
+  ediciones manuales sin alterar resolución ni transparencia.
 
 ## Modelo de errores
 
@@ -91,7 +121,7 @@ disponible para tu clave (ver README).
 
 ## Seguridad
 
-- Sin `eval`, `exec` ni ejecución de código generado: solo se interpretan los seis
+- Sin `eval`, `exec` ni ejecución de código generado: solo se interpretan los once
   comandos definidos, con parámetros tipados.
 - `extra="forbid"` y `strict=True` en los modelos Pydantic; unión discriminada por `type`.
 - Límites absolutos de coordenadas (0–63) y comprobación adicional contra el
