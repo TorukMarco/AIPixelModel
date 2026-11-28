@@ -168,6 +168,12 @@ class ArtDirection(StrictModel):
     details: str | None = None
 
 
+class PatchPayload(StrictModel):
+    """A localized modification: only commands to apply over the current image."""
+
+    commands: Annotated[list[Command], Field(min_length=1, max_length=settings.max_commands)]
+
+
 class Drawing(StrictModel):
     """Complete drawing program returned by the provider."""
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from google import genai
@@ -18,11 +19,16 @@ from app.core.errors import (
     ModelUnavailableError,
     QuotaExceededError,
 )
-from app.gemini.prompts import build_system_prompt
-from app.gemini.schema import DRAWING_JSON_SCHEMA
+from app.gemini.prompts import (
+    PATCH_SYSTEM_PROMPT,
+    build_patch_context,
+    build_patch_user_prompt,
+    build_system_prompt,
+)
+from app.gemini.schema import DRAWING_JSON_SCHEMA, PATCH_JSON_SCHEMA
 from app.providers.base import DrawingGenerator
 from app.providers.normalization import normalize_payload
-from app.providers.parsing import parse_drawing_text
+from app.providers.parsing import parse_drawing_text, parse_patch_text
 
 __all__ = [
     "DrawingGenerator",
@@ -78,6 +84,44 @@ class GeminiDrawingGenerator:
                 expected_size=size,
             )
         return parse_drawing_text(getattr(response, "text", None), expected_size=size)
+
+    def generate_patch(
+        self,
+        prompt: str,
+        api_key: str,
+        base: Drawing,
+        manual_edits: list[dict[str, Any]],
+        size: int | None = None,
+    ) -> Drawing:
+        instruction = build_patch_user_prompt(
+            prompt, build_patch_context(base, manual_edits), size
+        )
+        try:
+            client = genai.Client(api_key=api_key)
+            response: Any = client.models.generate_content(
+                model=self.model,
+                contents=instruction,
+                config=types.GenerateContentConfig(
+                    system_instruction=PATCH_SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    response_json_schema=PATCH_JSON_SCHEMA,
+                    temperature=1.0,
+                    max_output_tokens=8192,
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001
+            raise _translate_error(exc) from None
+
+        parsed = getattr(response, "parsed", None)
+        if parsed is not None:
+            return parse_patch_text(
+                json.dumps(parsed) if isinstance(parsed, dict) else str(parsed),
+                base=base,
+                expected_size=size,
+            )
+        return parse_patch_text(
+            getattr(response, "text", None), base=base, expected_size=size
+        )
 
 
 def get_generator() -> DrawingGenerator:

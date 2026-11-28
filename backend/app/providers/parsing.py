@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from app.commands.models import Drawing
-from app.commands.validator import validate_drawing
+from app.commands.validator import validate_drawing, validate_patch
 from app.core.errors import InvalidResponseError
 from app.providers.normalization import normalize_payload
 
@@ -34,6 +34,19 @@ def _load_json(text: str) -> Any:
             continue
 
     raise InvalidResponseError()
+
+
+def parse_patch_text(
+    text: str | None, base: Drawing, expected_size: int | None = None
+) -> Drawing:
+    """Parse a patch response and validate it against the current drawing."""
+    if not text or not text.strip():
+        raise InvalidResponseError()
+
+    raw = _load_json(text)
+    return validate_patch(
+        normalize_payload(raw), base=base, expected_size=expected_size
+    )
 
 
 def parse_drawing_text(text: str | None, expected_size: int | None = None) -> Drawing:

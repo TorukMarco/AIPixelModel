@@ -86,6 +86,20 @@ ART_DIRECTION_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+PATCH_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "commands": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": settings.max_commands,
+            "items": COMMAND_SCHEMA,
+        }
+    },
+    "required": ["commands"],
+    "additionalProperties": False,
+}
+
 DRAWING_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

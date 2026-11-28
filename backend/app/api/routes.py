@@ -5,12 +5,19 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from PIL import UnidentifiedImageError
 
-from app.api.schemas import GenerateRequest, GenerateResponse, HealthResponse
-from app.core.errors import CommandValidationError, RenderError
+from app.api.schemas import (
+    GenerateRequest,
+    GenerateResponse,
+    HealthResponse,
+    ModifyRequest,
+    ModifyResponse,
+)
+from app.commands.validator import validate_drawing
+from app.core.errors import CommandValidationError, InvalidRequestError, RenderError
 from app.providers.base import DrawingGenerator
 from app.providers.factory import get_generator
-from app.renderer.encoder import encode_png_base64, png_filename
-from app.renderer.engine import render
+from app.renderer.encoder import decode_png_base64, encode_png_base64, png_filename
+from app.renderer.engine import render, render_over
 
 router = APIRouter(prefix="/api")
 
@@ -51,4 +58,35 @@ def generate(
         commands=[command.model_dump(mode="json") for command in drawing.commands],
         image_base64=encode_png_base64(image),
         filename=png_filename(image.width, image.height),
+    )
+
+
+@router.post("/modify", response_model=ModifyResponse)
+def modify(
+    request: ModifyRequest,
+    generator: DrawingGenerator = Depends(get_generator),
+) -> ModifyResponse:
+    base = validate_drawing(request.drawing, expected_size=request.size)
+    current = decode_png_base64(request.image_base64)
+
+    if current.size != (base.width, base.height):
+        raise InvalidRequestError(
+            "La imagen enviada no coincide con la resolución del dibujo."
+        )
+
+    patch = generator.generate_patch(
+        request.prompt, request.api_key, base, request.manual_edits, request.size
+    )
+
+    try:
+        result = render_over(current, patch.commands)
+    except (ValueError, TypeError, OSError):
+        raise RenderError() from None
+
+    return ModifyResponse(
+        width=result.width,
+        height=result.height,
+        applied_commands=[command.model_dump(mode="json") for command in patch.commands],
+        image_base64=encode_png_base64(result),
+        filename=png_filename(result.width, result.height),
     )

@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.commands.models import Drawing
+from app.commands.validator import validate_drawing
 from app.core.errors import (
     CommandValidationError,
     ConfigurationError,
@@ -86,6 +87,35 @@ def test_openai_compatible_error_mapping(status: int, expected: type[Exception])
     generator = _openai_generator(lambda _request: httpx.Response(status, text="error"))
     with pytest.raises(expected):
         generator.generate("un gato", "clave-de-prueba")
+
+
+def test_openai_compatible_patch_sends_context_and_preserves_base() -> None:
+    captured: dict[str, object] = {}
+    base = validate_drawing(drawing_payload())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return _openai_response(
+            json.dumps(
+                {"commands": [{"type": "pixel", "x": 10, "y": 10, "color": "#00FF00"}]}
+            )
+        )
+
+    generator = _openai_generator(handler)
+    patch = generator.generate_patch(
+        "añade raíces",
+        "clave-de-prueba",
+        base,
+        [{"tool": "pencil", "x": 5, "y": 5, "color": "#0000FF"}],
+    )
+
+    assert (patch.width, patch.height) == (16, 16)
+    assert patch.commands[0].type == "pixel"
+    body = captured["body"]
+    assert body["messages"][0]["content"].startswith("Eres un artista")  # type: ignore[index]
+    user = body["messages"][1]["content"]  # type: ignore[index]
+    assert "manual_edits" in user
+    assert "añade raíces" in user
 
 
 def test_anthropic_success_and_request_shape() -> None:

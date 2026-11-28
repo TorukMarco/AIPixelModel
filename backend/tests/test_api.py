@@ -11,6 +11,7 @@ from google.genai import errors as genai_errors
 from PIL import Image
 
 from app.api.schemas import GenerateResponse
+from app.commands.validator import validate_drawing
 from app.core.errors import (
     InvalidApiKeyError,
     InvalidResponseError,
@@ -20,6 +21,8 @@ from app.gemini.client import GeminiDrawingGenerator, _translate_error
 from app.providers.factory import get_generator
 from app.gemini.prompts import SYSTEM_PROMPT
 from app.main import app
+from app.renderer.encoder import encode_png_base64
+from app.renderer.engine import render
 from tests.conftest import FakeGenerator, drawing_payload
 
 SECRET = "super-secret-test-key"
@@ -224,3 +227,57 @@ def test_generator_sends_plain_json_schema_and_maps_bad_key(monkeypatch: pytest.
     assert config.response_schema is None  # type: ignore[union-attr]
     assert config.response_json_schema["type"] == "object"  # type: ignore[index]
     assert "additionalProperties" in config.response_json_schema["properties"]["commands"]["items"]  # type: ignore[index]
+
+
+def _modify_body(edited: Image.Image, drawing: object, prompt: str = "añade raíces") -> dict:
+    return {
+        "api_key": SECRET,
+        "prompt": prompt,
+        "drawing": drawing.model_dump(mode="json"),
+        "image_base64": encode_png_base64(edited),
+        "manual_edits": [{"tool": "pencil", "x": 5, "y": 5, "color": "#0000FF"}],
+    }
+
+
+def test_modify_endpoint_preserves_manual_edits() -> None:
+    drawing = validate_drawing(
+        drawing_payload(
+            commands=[{"type": "pixel", "x": 2, "y": 3, "color": "#FF0000"}]
+        )
+    )
+    edited = render(drawing)
+    edited.putpixel((5, 5), (0, 0, 255, 255))  # edición manual del usuario
+    app.dependency_overrides[get_generator] = lambda: FakeGenerator()
+
+    with client() as http:
+        response = http.post("/api/modify", json=_modify_body(edited, drawing))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["filename"] == "aipixelmodel-16x16.png"
+    assert body["applied_commands"][0]["type"] == "pixel"
+    result = Image.open(io.BytesIO(base64.b64decode(body["image_base64"])))
+    assert result.mode == "RGBA"
+    assert result.getpixel((2, 3)) == (255, 0, 0, 255)  # comando original
+    assert result.getpixel((5, 5)) == (0, 0, 255, 255)  # edición manual conservada
+    assert result.getpixel((10, 10)) == (0, 255, 0, 255)  # patch de IA aplicado
+    assert result.getpixel((0, 0))[3] == 0  # transparencia conservada
+    assert SECRET not in response.text
+
+
+def test_modify_rejects_malformed_base64() -> None:
+    drawing = validate_drawing(drawing_payload())
+    body = _modify_body(render(drawing), drawing)
+    body["image_base64"] = "no-es-base64"
+    with client() as http:
+        response = http.post("/api/modify", json=body)
+    assert response.status_code == 400
+
+
+def test_modify_rejects_image_with_wrong_resolution() -> None:
+    drawing = validate_drawing(drawing_payload())
+    other = validate_drawing(drawing_payload(width=32, height=32))
+    app.dependency_overrides[get_generator] = lambda: FakeGenerator()
+    with client() as http:
+        response = http.post("/api/modify", json=_modify_body(render(other), drawing))
+    assert response.status_code == 400

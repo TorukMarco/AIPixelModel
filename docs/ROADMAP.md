@@ -1,6 +1,6 @@
 # AIPixelModel — Hoja de ruta 0.2
 
-Estado: **FASE 1 completada**, FASE 2 (motor backend) completada, fases 3–5 pendientes.
+Estado: **FASE 1 completada**, FASE 2 (motor backend) completada, FASE 3 (backend de patches) completada, fases 4–5 pendientes.
 
 ## FASE 1 — Auditoría (completada)
 
@@ -21,7 +21,7 @@ Estado: **FASE 1 completada**, FASE 2 (motor backend) completada, fases 3–5 pe
 - Resolución 16/32/64 seleccionable de extremo a extremo.
 - Pruebas de cada comando, límites, resoluciones y transparencia.
 
-## FASE 3 — Dirección artística y generación (pendiente)
+## FASE 3 — Dirección artística y generación (backend completado)
 
 - Prompt de sistema orientado a recursos ambientales individuales (categorías listadas en REQUIREMENTS).
 - Dirección artística estructurada en una sola llamada: categoría, silueta, proporciones, composición, paleta, materiales, iluminación, sombras y detalles.

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
+from app.commands.models import Drawing
+
 SYSTEM_PROMPT = """Eres un artista de pixel art moderno especializado en RECURSOS
 AMBIENTALES INDIVIDUALES para videojuegos. Creas dibujos mediante operaciones de
 píxeles, NO devuelves una imagen terminada ni una imagen reducida.
@@ -74,4 +79,53 @@ def build_system_prompt(size: int | None = None) -> str:
         + "El campo width y el campo height deben ser "
         + str(size)
         + "."
+    )
+
+
+PATCH_SYSTEM_PROMPT = """Eres un artista de pixel art que realiza MODIFICACIONES
+LOCALES sobre un recurso existente. NO generes un recurso nuevo.
+
+Responde únicamente con un objeto JSON: {"commands": [ ... ]}. Sin explicaciones,
+Markdown ni campos adicionales. Solo devuelve los comandos necesarios para el
+cambio solicitado.
+
+REGLAS CRÍTICAS:
+- Los comandos se aplican SOBRE la imagen actual: no la borres, no la reemplaces
+  y no cambies el fondo.
+- Usa las dimensiones, la paleta y los colores del recurso existente.
+- Usa coordenadas absolutas dentro del lienzo y el mismo lenguaje de comandos
+  que en la generación.
+- Modifica solo la zona afectada por la petición. Todo lo demás debe quedar
+  exactamente como está, incluidos los cambios manuales del usuario.
+- Usa el menor número de comandos posible. Prefiere cluster, pixel, line o fill
+  sobre volver a dibujar figuras grandes.
+- No escribas código ni devuelvas una imagen. Solo el JSON con "commands"."""
+
+
+def build_patch_context(base: Drawing, manual_edits: list[dict[str, Any]]) -> str:
+    """Serialize the current editable state as context for a patch request."""
+    payload = {
+        "width": base.width,
+        "height": base.height,
+        "background": base.background,
+        "palette": base.palette,
+        "commands": [command.model_dump(mode="json") for command in base.commands],
+        "manual_edits": manual_edits,
+    }
+    text = json.dumps(payload, ensure_ascii=False)
+    if len(text) > 12000:
+        return text[:12000] + " ...[contexto truncado]"
+    return text
+
+
+def build_patch_user_prompt(
+    instruction: str, context: str, size: int | None = None
+) -> str:
+    size_note = f"\nLienzo obligatorio: {size}x{size}." if size else ""
+    return (
+        f"Cambio solicitado: {instruction}\n\n"
+        f"Estado actual del recurso (JSON):\n{context}\n"
+        "Aplica solo ese cambio sobre el estado actual. "
+        "Conserva el resto del dibujo."
+        + size_note
     )

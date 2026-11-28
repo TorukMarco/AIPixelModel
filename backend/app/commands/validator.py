@@ -16,6 +16,7 @@ from app.commands.models import (
     LineCommand,
     PixelCommand,
     PolygonCommand,
+    PatchPayload,
     PolygonOutlineCommand,
     RectCommand,
     RectOutlineCommand,
@@ -86,6 +87,26 @@ def _check_palette(drawing: Drawing) -> None:
             raise CommandValidationError(
                 f"El comando {index + 1} usa un color que no pertenece a la paleta."
             )
+
+
+def validate_patch(raw: Any, base: Drawing, expected_size: int | None = None) -> Drawing:
+    """Validate a patch and return it as a Drawing based on the current canvas."""
+    try:
+        payload = PatchPayload.model_validate(raw)
+    except ValidationError as exc:
+        details = "; ".join(_describe(error) for error in exc.errors()[:3])
+        raise CommandValidationError(
+            f"El proveedor devolvió una modificación no válida ({details})."
+        ) from None
+
+    full = {
+        "width": base.width,
+        "height": base.height,
+        "background": base.background,
+        "palette": base.palette,
+        "commands": [command.model_dump(mode="json") for command in payload.commands],
+    }
+    return validate_drawing(full, expected_size=expected_size)
 
 
 def validate_drawing(raw: Any, expected_size: int | None = None) -> Drawing:

@@ -34,6 +34,27 @@ class FakeGenerator:
             raise self.error
         return self.result
 
+    def generate_patch(
+        self,
+        prompt: str,
+        api_key: str,
+        base: Any,
+        manual_edits: list[dict[str, Any]],
+        size: int | None = None,
+    ) -> Any:
+        self.calls.append((prompt, api_key, size))
+        if self.error is not None:
+            raise self.error
+        return validate_drawing(
+            drawing_payload(
+                width=base.width,
+                height=base.height,
+                commands=[
+                    {"type": "pixel", "x": 10, "y": 10, "color": "#00FF00"}
+                ],
+            )
+        )
+
 
 @pytest.fixture
 def drawing() -> Any:
