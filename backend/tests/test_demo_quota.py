@@ -292,3 +292,69 @@ def test_concurrent_requests_cannot_exceed_ten_uses(
 
     assert sum(1 for value in results if value >= 0) == 10
     assert store.remaining("visitante-concurrente") == 0
+
+
+# --- Fase F v0.4: retry inside provider + counting + single-process SQLite ---
+
+import httpx  # noqa: E402
+
+from app.api.routes import _call_provider  # noqa: E402
+from app.providers.openai_compatible import OpenAICompatibleGenerator  # noqa: E402
+
+
+def test_retry_inside_provider_then_call_provider_counts_once(tmp_path: Any) -> None:
+    store = DemoStore(str(tmp_path / "demo.sqlite3"))
+    provider_calls = {"n": 0}
+    provider_failures = {"n": 0}
+    original = store.record_provider_failure
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        provider_calls["n"] += 1
+        return httpx.Response(429, text="rate limited", headers={"Retry-After": "0"})
+
+    def counting_record(kind: str = "quota") -> None:
+        provider_failures["n"] += 1
+        original(kind)
+
+    store.record_provider_failure = counting_record  # type: ignore[assignment]
+
+    generator = OpenAICompatibleGenerator(
+        model="openrouter/free",
+        base_url="https://openrouter.ai/api/v1",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    with pytest.raises(ProviderQuotaError):
+        _call_provider(True, store, lambda: generator.generate("x", "k"))
+
+    assert provider_calls["n"] == 2  # one controlled retry inside the provider
+    assert provider_failures["n"] == 1  # provider failure recorded exactly once
+    assert store.remaining("v1") == store.guest_limit  # no visitor use consumed
+
+
+def test_call_provider_success_records_no_provider_failure(tmp_path: Any) -> None:
+    store = DemoStore(str(tmp_path / "demo.sqlite3"))
+    provider_failures = {"n": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({
+                "width": 16, "height": 16, "background": None,
+                "commands": [{"type": "pixel", "x": 1, "y": 1, "color": "#FFFFFF"}],
+            })}}]},
+        )
+
+    def counting_record(kind: str = "quota") -> None:
+        provider_failures["n"] += 1
+
+    store.record_provider_failure = counting_record  # type: ignore[assignment]
+
+    generator = OpenAICompatibleGenerator(
+        model="openrouter/free",
+        base_url="https://openrouter.ai/api/v1",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    _call_provider(True, store, lambda: generator.generate("x", "k"))
+    assert provider_failures["n"] == 0
+import json  # noqa: E402  (appended for Fase F tests)
