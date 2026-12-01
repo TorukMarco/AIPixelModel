@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes import router
 from app.core.config import settings
 from app.core.errors import AppError
+from app.demo.visitor import VISITOR_COOKIE
 
 app = FastAPI(title="AIPixelModel", version="0.2.0")
 
@@ -22,6 +23,24 @@ app.add_middleware(
 )
 
 app.include_router(router)
+
+
+@app.middleware("http")
+async def demo_cookie_on_error_responses(request: Request, call_next):
+    """Keep the anonymous visitor id even if the first request fails."""
+    response = await call_next(request)
+    signed = getattr(request.state, "visitor_cookie", None)
+    if settings.demo_mode and signed and VISITOR_COOKIE not in request.cookies:
+        response.set_cookie(
+            VISITOR_COOKIE,
+            signed,
+            httponly=True,
+            samesite="lax",
+            secure=settings.demo_cookie_secure,
+            max_age=60 * 60 * 24 * 30,
+            path="/",
+        )
+    return response
 
 
 @app.exception_handler(AppError)
