@@ -4,13 +4,17 @@
 
 ```
 navegador (Next.js / React / TypeScript)
-   │  POST /api/generate { api_key, prompt, size }
-   │  POST /api/modify   { api_key, prompt, drawing, image_base64, manual_edits }
+   │  GET  /api/config  → modo, proveedor, modelo, usos restantes (sin secretos)
+   │  POST /api/generate { prompt, size, api_key? }
+   │  POST /api/modify   { prompt, drawing, image_base64, manual_edits, api_key? }
    ▼
 FastAPI  (app/main.py, app/api)
-   │  DrawingGenerator (inyectado según AI_PROVIDER)
+   │  demo: cookie anónima → SQLite → límite IP → lock por visitante
+   │  DrawingGenerator (inyectado según AI_PROVIDER o DEMO_PROVIDER)
    ▼
 Proveedores (app/providers)
+   ├─ factory.py    → selección y validación de capacidades del modelo
+   ├─ credentials.py → clave por proveedor, nunca en la respuesta
    ├─ Gemini        → google-genai
    ├─ OpenAI-compatible → httpx (OpenAI, OpenRouter, Groq, ...)
    └─ Anthropic     → httpx
@@ -30,17 +34,21 @@ PNG desde el canvas editado (descarga)
 
 ## Flujo de una generación
 
-1. El usuario introduce la clave y la descripción. El componente `PixelForgeApp`
-   captura ambos valores, bloquea el botón, borra la clave del campo y llama a
-   `generatePixelArt`.
+1. El componente `PixelForgeApp` consulta `GET /api/config` al montarse. Según
+   la respuesta muestra u oculta el campo de clave: en demo o cuando el servidor
+   ya tiene clave, el visitante no introduce ninguna. El usuario escribe la
+   descripción, se bloquea el botón y se llama a `generatePixelArt`.
 2. `POST /api/generate` valida el cuerpo con Pydantic (longitudes y no vacío).
    El manejador de `RequestValidationError` devuelve un mensaje genérico y no
    incluye los valores de entrada, para no filtrar la clave.
 3. El selector de resolución envía `size` (16/32/64). El prompt del sistema indica
    obligatoriamente ese tamaño y `validate_drawing(..., expected_size)` lo exige.
-4. `app.providers.factory.get_generator()` elige el adaptador configurado en
-   `AI_PROVIDER`. Cada adaptador usa la clave **solo en esa petición**: nunca se
-   guarda en estado del módulo, disco ni base de datos.
+4. `app.providers.credentials.resolve_api_key()` elige la clave: en local, la
+   pegada en la UI o la variable del proveedor; en demo, solo `DEMO_API_KEY`.
+   `app.providers.factory.get_generator()` elige el adaptador configurado en
+   `AI_PROVIDER` (o `DEMO_PROVIDER`) y `capabilities.py` valida que el modelo sea
+   de texto compatible. Cada adaptador usa la clave **solo en esa petición**:
+   nunca se guarda en estado del módulo, disco ni base de datos.
    - Gemini: `genai.Client(api_key=...)` con `response_json_schema`.
    - OpenAI-compatible: `POST {OPENAI_BASE_URL}/chat/completions` con
      `Authorization: Bearer …` y `response_format: {"type": "json_object"}`.
@@ -70,6 +78,24 @@ PNG desde el canvas editado (descarga)
    actuales. `render_over` los aplica **sobre** la imagen recibida, sin borrarla.
 5. La respuesta incluye los comandos aplicados y el nuevo PNG. El frontend guarda
    la imagen anterior para poder recuperarla y continúa editando sobre la nueva.
+
+## Flujo de la demo pública
+
+1. `GET /api/config` informa del modo, proveedor, modelo, si hay clave de
+   servidor y (si ya existe cookie) los usos restantes. Nunca devuelve secretos.
+2. `demo_visitor` crea una cookie `pf_visitor` con un ID aleatorio firmado
+   (HMAC derivado de `DEMO_API_KEY`), HttpOnly y SameSite. El middleware la
+   conserva también en respuestas de error, para que un primer fallo no cambie
+   de visitante. La IP se guarda solo como hash con sal del servidor.
+3. Antes de llamar al proveedor se aplica el límite de frecuencia por IP.
+4. Un `threading.Lock` por visitante envuelve la comprobación de usos, la
+   generación y el descuento. Solo se descuenta un uso si la generación y el
+   render terminan correctamente; las modificaciones con IA también consumen.
+5. Los errores 402 y 403 con marcador de límite de gasto y el 429 se registran
+   en `provider_failures` y se devuelven como `provider_quota_exhausted`, sin
+   descontar usos. El estado se consulta en `GET /api/config`.
+6. Al agotarse los 10 usos se responde `demo_limit_reached` (429). El visitante
+   no puede enviar su propia clave para saltarse el límite: se ignora.
 
 ## Estado editable
 
@@ -113,6 +139,15 @@ comandos inválidos dan 422 y un fallo de renderizado, 500.
 | `CORS_ORIGINS` | backend | `http://localhost:3000,http://127.0.0.1:3000` |
 | `MAX_PROMPT_CHARS` | backend | `1000` |
 | `MAX_DRAW_COMMANDS` | backend | `512` |
+| `GEMINI_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` | backend | sin valor; uno solo basta |
+| `DEMO_MODE` | backend | `false` |
+| `DEMO_API_KEY` | backend | sin valor; clave privada de la demo |
+| `DEMO_PROVIDER` / `DEMO_MODEL` / `DEMO_BASE_URL` | backend | heredan la configuración local |
+| `DEMO_DB_PATH` | backend | `demo.sqlite3` |
+| `DEMO_GUEST_LIMIT` | backend | `10` |
+| `DEMO_IP_RATE_LIMIT` / `DEMO_IP_WINDOW_SECONDS` | backend | `30` / `60` |
+| `DEMO_PROVIDER_COOLDOWN_SECONDS` | backend | `300` |
+| `DEMO_COOKIE_SECURE` | backend | `false` (poner `true` en HTTPS) |
 | `NEXT_PUBLIC_API_URL` | frontend | `http://localhost:8000` |
 
 Todas las configuraciones viven en `backend/app/core/config.py`. Hay que
@@ -126,9 +161,14 @@ disponible para tu clave (ver README).
 - `extra="forbid"` y `strict=True` en los modelos Pydantic; unión discriminada por `type`.
 - Límites absolutos de coordenadas (0–63) y comprobación adicional contra el
   lienzo elegido.
-- CORS restringido al frontend local; sin credenciales.
-- Sin base de datos ni archivos de configuración que contengan secretos.
+- CORS configurable; por defecto restringido al frontend local y sin credenciales.
+- Claves solo en variables de entorno del servidor: nunca en SQLite, logs,
+  respuestas HTTP ni repositorio. `.env` está excluido de Git.
+- La base de datos de la demo guarda solo IDs aleatorios, contadores, hashes de
+  IP y fallos del proveedor; jamás claves, prompts ni imágenes.
+- Cookie de visitante firmada, HttpOnly y optionalmente `Secure`.
 - La validación fallida nunca produce una imagen parcial: se renderiza solo
   después de que todo el `Drawing` sea válido.
-- Uso previsto: localhost. Para exponerlo públicamente harían falta
-  autenticación, control de abuso y una revisión de seguridad adicional.
+- La demo pública incorpora identificador anónimo, límite de 10 usos, límite por
+  IP, bloqueo por visitante y separación entre cuota del visitante y del
+  proveedor. Para producción conviene además un WAF/reverse proxy y PostgreSQL.

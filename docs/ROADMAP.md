@@ -42,6 +42,18 @@ Estado: **FASES 1–5 completadas técnicamente**. Pendiente la evaluación art�
 - Documentación actualizada: README, ARCHITECTURE, REQUIREMENTS, ROADMAP, CURRENT_TASK, DECISIONS, KNOWN_ISSUES, PIXEL_COMMANDS, TESTING.
 - Commits pequeños y descriptivos. **Sin push sin autorización explícita.**
 
+## 0.3 — Multi-proveedor, credenciales y demo (completada)
+
+- F1: claves por proveedor en entorno, clave `DEMO_API_KEY` separada, validación
+  de capacidades del modelo (los modelos de imagen se rechazan) y errores de
+  facturación del proveedor distintos de la cuota del visitante.
+- F2: SQLite con ID anónimo firmado, 10 usos exitosos, límite por IP, bloqueo por
+  visitante, seguimiento separado de la cuota del proveedor y `/api/config`.
+- F3: frontend sin campo de clave en demo, contador de usos y avisos claros.
+- F4: README completo con guía "How to Get Your Own AI API Key", arquitectura,
+  capturas, costes y solución de problemas; documentación actualizada.
+- F5: verificación final con 153 pruebas backend + 13 frontend, typecheck y build.
+
 ## Compatibilidad
 
 El MVP 0.1 debe seguir funcionando: `POST /api/generate` con `{api_key, prompt}`, `GET /api/health`, errores, PNG RGBA y nombre `aipixelmodel-{w}x{h}.png`. Las ampliaciones son aditivas; ningún campo existente se elimina.

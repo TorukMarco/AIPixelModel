@@ -1,4 +1,38 @@
-# AIPixelModel — Estado de la tarea — versión 0.2
+# AIPixelModel — Estado de la tarea — versión 0.2 / 0.3 en curso
+
+## 0.3 — F1 completada: configuración y credenciales
+
+- Auditoría inicial y plan presentados; el usuario confirma conservar el
+  pipeline texto → comandos → Pillow y los tres proveedores existentes.
+- Investigación de capacidades verificada en documentación oficial: OpenRouter,
+  OpenAI, Google AI Studio, Hugging Face y Stability; Anthropic no genera imágenes.
+- Claves por proveedor resueltas solo en servidor, con `DEMO_API_KEY` separada.
+- Validación de modelos: se rechazan IDs de modelos de imagen y se comprueba el
+  catálogo público de OpenRouter cuando está disponible.
+- Errores de facturación del proveedor (402/403 con límite) separados de la
+  cuota del visitante.
+- Pruebas: 142 backend + 9 frontend pasan; `typecheck` correcto.
+
+## 0.3 — F2 completada: demo de 10 generaciones
+
+- SQLite con tres tablas: visitantes (ID aleatorio + usos), actividad por IP
+  (solo hash) y fallos del proveedor (sin claves ni prompts).
+- Cookie anónima firmada, HttpOnly y SameSite; se conserva también en respuestas
+  de error mediante middleware.
+- Límite de 10 usos exitosos por visitante; bloqueo por visitante durante toda
+  la generación; límite adicional por IP; cuota del proveedor registrada por
+  separado y sin descontar usos.
+- `/api/config` expone modo, proveedor, modelo y disponibilidad, nunca secretos.
+- Pruebas: 153 backend + 9 frontend pasan; `typecheck` correcto.
+
+## 0.3 — F3 completada: frontend adaptable al modo demo
+
+- `GET /api/config` determina si se pide clave; en demo jamás se muestra el
+  campo ni se envía una clave del visitante.
+- Contador de usos restantes en pantalla, actualizado con cada respuesta.
+- Avisos claros de modelo incompatible, proveedor temporalmente indisponible
+  y cuota agotada.
+- Pruebas: 153 backend + 13 frontend pasan; `typecheck` y `build` correctos.
 
 ## FASE 1 — Auditoría completada
 

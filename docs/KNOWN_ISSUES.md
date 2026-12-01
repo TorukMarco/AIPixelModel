@@ -24,3 +24,18 @@
 - No hay persistencia entre recargas de página: el estado editable y la clave API viven en memoria; al recargar hay que pegar la clave de nuevo.
 - Anthropic no tiene modo JSON nativo; una respuesta mal formada se rechaza.
 - No se hará push a GitHub sin autorización explícita.
+
+## Incorporado en 0.3
+
+- La validación de modelos usa un catálogo local de prefijos y, cuando está
+  disponible, el catálogo público de OpenRouter (caché de una hora). Un modelo
+  nuevo válido podría no estar en la lista de prefijos: hay que añadirlo allí.
+- La demo con SQLite de un único proceso no se comparte entre réplicas; para
+  escalar horizontalmente hay que mover `visitors`, `ip_activity` y
+  `provider_failures` a PostgreSQL con transacciones `SELECT … FOR UPDATE`.
+- Una visita que borra la cookie y cambia de IP obtiene un nuevo visitante y
+  10 usos nuevos: es una demo sin cuentas, no un sistema de autenticación.
+- `DEMO_API_KEY` se usa también como sal para firmar la cookie y hashear IPs;
+  rotarla invalida las cookies existentes.
+- Los modelos de texto pueden devolver comandos inválidos; el error es legible
+  pero no hay reintento automático.

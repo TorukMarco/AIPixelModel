@@ -55,6 +55,29 @@ npm run build
 - Regresión: el generador envía `response_json_schema` (no `response_schema`
   con uniones discriminadas de Pydantic) y mapea una clave inválida a 401.
 
+`backend/tests/test_configuration.py` (Fase 0.3)
+
+- Precedencia de clave: la pegada en la UI gana en local; si falta, se usa la
+  variable del proveedor; en demo se ignora la del visitante y se usa `DEMO_API_KEY`.
+- Error `missing_api_key` nombra la variable sin revelar secretos; demo sin clave
+  devuelve `demo_unavailable`.
+- `capabilities.py` rechaza modelos de imagen (`gpt-image`, Nano Banana,
+  `flash-image`) y acepta modelos de texto conocidos; comprueba output modalities
+  y endpoints contra el catálogo público de OpenRouter (simulado en pruebas).
+- La fábrica acepta proveedor/modelo/base URL de la demo.
+- HTTP 402 y 403 con límite de gasto se mapean a `provider_quota_exhausted`.
+
+`backend/tests/test_demo_quota.py` (Fase 0.3)
+
+- SQLite: 10 usos exactos, descuento solo tras éxito, límite por IP,
+  seguimiento separado de fallos del proveedor y ninguna clave en el archivo.
+- Endpoint demo: usa la clave privada aunque el visitante envíe otra, devuelve
+  `remaining` y cookie HttpOnly; una cookie falsificada crea otro visitante.
+- Primer fallo no consume usos; error de cuota del proveedor reporta
+  `provider_quota_exhausted` sin descontar.
+- Límite IP aplicado antes de la llamada al proveedor.
+- 16 peticiones concurrentes con el mismo visitante: exactamente 10 éxitos.
+
 `backend/tests/test_providers.py`
 
 - Adaptador OpenAI-compatible: forma de la petición, cabecera Bearer, modo JSON,
@@ -78,8 +101,9 @@ lanza un error de aplicación. Se inyecta con `dependency_overrides`, por lo que
 
 La simulación existe exclusivamente en las pruebas. En producción,
 `app.providers.factory.get_generator()` selecciona el adaptador configurado en
-`AI_PROVIDER` (Gemini, OpenAI-compatible o Anthropic). No hay un modo de
-demostración ni resultados de ejemplo en la interfaz.
+`AI_PROVIDER` (o `DEMO_PROVIDER`). El modo demo público usa la clave privada del
+servidor y sigue llamando al proveedor real: **no hay resultados de ejemplo ni
+imágenes simuladas** en la interfaz.
 
 ### Frontend
 
@@ -90,4 +114,9 @@ registro de ediciones manuales tras un patch de IA.
 `frontend/tests/sessionKey.test.ts` (Vitest, 3 pruebas): clave recién pegada,
 reutilización de la clave en memoria y rechazo cuando no hay ninguna.
 
-Resultado actual: **122 pruebas backend + 9 pruebas frontend pasan**.
+`frontend/tests/appConfig.test.ts` (Vitest, 4 pruebas): cuándo pedir clave
+(según modo demo y clave del servidor) y mensajes de cuota restante/agotada.
+
+Resultado actual: **153 pruebas backend + 13 pruebas frontend pasan**;
+`npm run typecheck` y `npm run build` correctos. Ninguna prueba llama a un
+proveedor real ni consume cuota.

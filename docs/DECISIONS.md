@@ -46,3 +46,42 @@ archivos, y al cerrar o recargar la página la clave desaparece.
 ## D9. Pruebas sin cuota
 
 Todas las pruebas automáticas usan generadores simulados y transportes HTTP simulados. La evaluación artística real queda condicionada a una clave proporcionada por el usuario fuera del repositorio.
+
+## D11. Texto → comandos, no modelos de imagen (0.3)
+
+Se conserva el pipeline actual tras verificar la documentación oficial de los
+cinco proveedores. Los modelos de imagen (OpenRouter Images API, GPT Image,
+Nano Banana, Stability, Hugging Face text-to-image) devuelven raster a resolución
+fija y no pueden garantizar un lienzo exacto de 16/32/64 ni preservar ediciones
+manuales como comandos. Los modelos de texto siguen siendo la opción correcta
+para "dibujar píxel a píxel"; `capabilities.py` rechaza explícitamente los IDs
+de modelos de imagen para que nunca se presenten como generadores de pixel art.
+
+## D12. Credenciales por proveedor y clave de demo (0.3)
+
+Cada proveedor tiene su propia variable (`GEMINI_API_KEY`, `OPENAI_API_KEY`,
+`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`). En local, una clave pegada en la UI
+tiene prioridad; si no hay clave, se usa la del entorno del servidor. En la demo
+pública se ignora cualquier clave del visitante y se usa únicamente
+`DEMO_API_KEY` (o la clave del proveedor demo). Ninguna clave se envía al
+frontend, se escribe en SQLite ni aparece en logs.
+
+## D13. Errores de facturación del proveedor separados de la cuota del visitante (0.3)
+
+HTTP 402 y 403 con marcador de límite de gasto se traducen a
+`ProviderQuotaError` ("temporalmente indisponible", sin consumir usos). HTTP
+429 sigue siendo `QuotaExceededError` en local; en la demo se reclasifica como
+error del proveedor. El límite de 10 usos de Pixel Forge AI tiene códigos
+propios (`demo_limit_reached`, `rate_limited`) y nunca se mezcla con la cuota
+del proveedor.
+
+## D14. Identidad anónima y concurrencia (0.3)
+
+El visitante se identifica con una cookie aleatoria firmada (HMAC derivado de
+`DEMO_API_KEY`); no se acepta un ID enviado por el cliente. La cookie se envía
+incluso en respuestas de error para que un primer fallo no cambie de visitante.
+Un `Lock` por visitante envuelve comprobación, llamada al proveedor y descuento,
+de modo que 16 peticiones simultáneas no pueden superar 10 usos. La IP se
+guarda solo como hash y los límites por IP se aplican antes de llamar al
+proveedor. Las modificaciones con IA también consumen un uso porque efectúan
+una llamada de pago al proveedor.
