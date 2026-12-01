@@ -281,3 +281,57 @@ def test_modify_rejects_image_with_wrong_resolution() -> None:
     with client() as http:
         response = http.post("/api/modify", json=_modify_body(render(other), drawing))
     assert response.status_code == 400
+
+
+# --- Fase E v0.4: /api/modify contract + preservation + provider errors ---
+
+
+def test_modify_drawing_requires_width_height_not_size() -> None:
+    """Regression: `size` inside drawing is NOT a contract alias on this endpoint."""
+    drawing = validate_drawing(drawing_payload())
+    edited = render(drawing)
+    body = _modify_body(edited, drawing)
+    raw = drawing.model_dump(mode="json")
+    raw.pop("width")
+    raw.pop("height")
+    raw["size"] = 16
+    body["drawing"] = raw
+    app.dependency_overrides[get_generator] = lambda: FakeGenerator()
+    with client() as http:
+        response = http.post("/api/modify", json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_commands"
+
+
+def test_modify_patch_must_not_replace_whole_canvas() -> None:
+    drawing = validate_drawing(
+        drawing_payload(commands=[{"type": "pixel", "x": 2, "y": 3, "color": "#FF0000"}])
+    )
+    edited = render(drawing)
+    edited.putpixel((5, 5), (0, 0, 255, 255))
+    app.dependency_overrides[get_generator] = lambda: FakeGenerator()
+    with client() as http:
+        response = http.post("/api/modify", json=_modify_body(edited, drawing))
+    assert response.status_code == 200
+    result = Image.open(io.BytesIO(base64.b64decode(response.json()["image_base64"])))
+    assert result.getpixel((2, 3)) == (255, 0, 0, 255)
+    assert result.getpixel((5, 5)) == (0, 0, 255, 255)
+    assert result.getpixel((10, 10)) == (0, 255, 0, 255)
+
+
+def test_modify_provider_error_returns_clean_error_no_partial_image() -> None:
+    from app.core.errors import CommandValidationError
+
+    class BadPatch:
+        def generate_patch(self, *args, **kwargs):
+            raise CommandValidationError("provider invalid commands (palette: list_type)")
+
+    drawing = validate_drawing(drawing_payload())
+    body = _modify_body(render(drawing), drawing)
+    app.dependency_overrides[get_generator] = lambda: BadPatch()
+    with client() as http:
+        response = http.post("/api/modify", json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_commands"
+    assert "image_base64" not in response.json()
+    assert SECRET not in response.text
