@@ -174,3 +174,51 @@ def test_expected_size_enforced() -> None:
     with pytest.raises(AppError):
         validate_drawing(drawing_payload(), expected_size=32)
     assert validate_drawing(drawing_payload(width=32, height=32), expected_size=32).width == 32
+
+
+# --- Fase D v0.4: Coordinate cap 63 is correct for 64x64, not a defect ---
+
+
+def test_pixel_at_last_coordinate_in_64_canvas_is_valid() -> None:
+    drawing = validate_drawing(
+        drawing_payload(
+            width=64,
+            height=64,
+            commands=[{"type": "pixel", "x": 63, "y": 63, "color": "#FFFFFF"}],
+        )
+    )
+    assert (drawing.width, drawing.height) == (64, 64)
+    assert drawing.commands[0].x == 63  # type: ignore[attr-defined]
+
+
+def test_coordinate_64_is_rejected() -> None:
+    with pytest.raises(AppError):
+        validate_drawing(
+            drawing_payload(
+                width=64,
+                height=64,
+                commands=[{"type": "pixel", "x": 64, "y": 0, "color": "#FFFFFF"}],
+            )
+        )
+
+
+def test_rect_flush_to_bottom_right_edge_is_valid() -> None:
+    drawing = validate_drawing(
+        drawing_payload(
+            width=64,
+            height=64,
+            commands=[{"type": "rect", "x": 60, "y": 60, "width": 4, "height": 4, "color": "#FFFFFF"}],
+        )
+    )
+    assert drawing.commands[0].width == 4  # type: ignore[attr-defined]
+
+
+def test_rect_overflowing_edge_is_rejected() -> None:
+    with pytest.raises(AppError):
+        validate_drawing(
+            drawing_payload(
+                width=64,
+                height=64,
+                commands=[{"type": "rect", "x": 61, "y": 60, "width": 4, "height": 4, "color": "#FFFFFF"}],
+            )
+        )

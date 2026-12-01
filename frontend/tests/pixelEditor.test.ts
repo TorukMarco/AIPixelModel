@@ -51,6 +51,28 @@ describe("pixel editor", () => {
     expect(applyTool(state, 9, 9, "pencil", "#FFFFFF")).toBe(state);
   });
 
+  it("edits the last pixel (w-1,h-1) in a 64x64 canvas and no neighbor", () => {
+    const size = 64;
+    const state = createEditorState(size, size, new Uint8ClampedArray(size * size * 4));
+    const painted = applyTool(state, size - 1, size - 1, "pencil", "#123456");
+    expect(pixelAt(painted, size - 1, size - 1)).toEqual([0x12, 0x34, 0x56, 255]);
+    expect(pixelAt(painted, size - 2, size - 1)).toEqual([0, 0, 0, 0]);
+    expect(pixelAt(painted, size - 1, size - 2)).toEqual([0, 0, 0, 0]);
+    expect(painted.pixels.length).toBe(size * size * 4);
+    expect(pixelAt(painted, size, size - 1)).toBeNull();
+    expect(pixelAt(painted, size - 1, size)).toBeNull();
+  });
+
+  it("undo restores exactly and redo re-applies on a 64x64 canvas", () => {
+    const size = 64;
+    const state = createEditorState(size, size, new Uint8ClampedArray(size * size * 4));
+    const painted = applyTool(state, 63, 63, "pencil", "#FFFFFF");
+    const undone = undo(painted);
+    expect(undone.pixels).toEqual(state.pixels);
+    const redone = redo(undone);
+    expect(redone.pixels).toEqual(painted.pixels);
+  });
+
   it("parses colors and keeps manual edits after an AI patch", () => {
     expect(hexToRgba("#AABBCC")).toEqual([170, 187, 204, 255]);
     const painted = applyTool(blank(), 1, 1, "pencil", "#FF0000");
