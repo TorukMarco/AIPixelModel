@@ -68,6 +68,20 @@ _TEXT_MODEL_PREFIXES = {
         "inclusionai/",
         "thinkingmachines/",
         "radixark/",
+        # Additional text-model providers seen in catalogs; catalog check
+        # (below) is authoritative when the OpenRouter catalog is reachable.
+        "nvidia/",
+        "liquid/",
+        "particle-ai/",
+        "scaledown/",
+        "recursive/",
+        "openrouter/",  # e.g. openrouter/free
+        "meta-llama/",
+        "mistralai/",
+        "cohere/",
+        "perplexity/",
+        "x-ai/",
+        "microsoft/",
     ),
 }
 
@@ -109,15 +123,36 @@ def _openrouter_catalog(base_url: str) -> list[dict[str, Any]] | None:
     return models
 
 
+def _catalog_entry(model: str, base_url: str) -> dict[str, Any] | None:
+    models = _openrouter_catalog(base_url)
+    if models is None:
+        return None
+    return next(
+        (item for item in models if isinstance(item, dict) and item.get("id") == model),
+        None,
+    )
+
+
+def model_supports_structured_outputs(model: str, base_url: str = "") -> bool:
+    """Best-effort capability check against the live catalog; False if unknown.
+
+    The app does not require structured outputs (it validates strictly and
+    applies a corrective retry); this is informational and used to prefer
+    stronger models. Unknown offline -> False (conservative).
+    """
+    entry = _catalog_entry(model, base_url)
+    if not entry:
+        return False
+    supported = entry.get("supported_parameters") or []
+    return "structured_outputs" in supported or "response_format" in supported
+
+
 def _check_catalog(model: str, base_url: str) -> None:
     models = _openrouter_catalog(base_url)
     if models is None:
         return
 
-    entry = next(
-        (item for item in models if isinstance(item, dict) and item.get("id") == model),
-        None,
-    )
+    entry = _catalog_entry(model, base_url)
     if entry is None:
         raise ModelUnavailableError(
             f"El modelo «{model}» no aparece en el catálogo de OpenRouter. "
@@ -166,13 +201,19 @@ def validate_model_selection(
         raise ConfigurationError(
             "AI_PROVIDER no reconocido. Usa gemini, openai-compatible o anthropic."
         )
-    if not model.lower().startswith(prefixes):
+
+    # Prefer the live catalog when reachable: a text model is accepted on real
+    # capability, not merely on a curated name/prefix. `openrouter/free` and
+    # `*:free` are accepted when present; image models are always rejected.
+    catalog_available = check_catalog and provider == "openai-compatible"
+    in_catalog = bool(_catalog_entry(model, base_url)) if catalog_available else False
+    if not in_catalog and not model.lower().startswith(prefixes):
         raise ModelUnavailableError(
             f"El modelo «{model}» no es un modelo de texto reconocido para "
             f"«{provider}». Revisa AI_MODEL y su disponibilidad en tu cuenta."
         )
 
-    if check_catalog and provider == "openai-compatible":
+    if catalog_available:
         _check_catalog(model, base_url)
 
     return model
