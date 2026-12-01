@@ -20,6 +20,11 @@ venv/
 !backend/.env.example
 !frontend/.env.local.example
 
+# Demo usage database (never versioned; it contains visitor identifiers only)
+*.sqlite
+*.sqlite3
+*.db
+
 # OS / editor
 .DS_Store
 Thumbs.db

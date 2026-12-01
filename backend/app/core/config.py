@@ -57,5 +57,28 @@ class Settings:
         if origin.strip()
     )
 
+    # Server-side credentials. They are read only from the environment, never
+    # from SQLite, logs, the repository or the frontend.
+    gemini_api_key: str | None = os.getenv("GEMINI_API_KEY", "").strip() or None
+    openai_api_key: str | None = os.getenv("OPENAI_API_KEY", "").strip() or None
+    openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY", "").strip() or None
+    anthropic_api_key: str | None = os.getenv("ANTHROPIC_API_KEY", "").strip() or None
+
+    # Public demo: the visitor never supplies a key. DEMO_API_KEY is private to
+    # the server and may be different from the local/production provider key.
+    demo_mode: bool = os.getenv("DEMO_MODE", "").strip().lower() in {"1", "true", "yes"}
+    demo_api_key: str | None = os.getenv("DEMO_API_KEY", "").strip() or None
+    demo_provider: str | None = os.getenv("DEMO_PROVIDER", "").strip().lower() or None
+    demo_model: str | None = os.getenv("DEMO_MODEL", "").strip() or None
+    demo_base_url: str | None = os.getenv("DEMO_BASE_URL", "").strip().rstrip("/") or None
+    demo_db_path: str = os.getenv("DEMO_DB_PATH", "demo.sqlite3").strip() or "demo.sqlite3"
+    demo_guest_limit: int = _int_env("DEMO_GUEST_LIMIT", 10)
+    demo_ip_rate_limit: int = _int_env("DEMO_IP_RATE_LIMIT", 30)
+    demo_ip_window_seconds: int = _int_env("DEMO_IP_WINDOW_SECONDS", 60)
+    demo_provider_cooldown_seconds: int = _int_env("DEMO_PROVIDER_COOLDOWN_SECONDS", 300)
+    demo_cookie_secure: bool = os.getenv("DEMO_COOKIE_SECURE", "").strip().lower() in {
+        "1", "true", "yes"
+    }
+
 
 settings = Settings()

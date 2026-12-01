@@ -17,6 +17,7 @@ from app.core.errors import (
     InvalidApiKeyError,
     InvalidResponseError,
     ModelUnavailableError,
+    ProviderQuotaError,
     QuotaExceededError,
 )
 from app.gemini.prompts import (
@@ -43,6 +44,9 @@ def _translate_error(exc: Exception) -> Exception:
     if isinstance(exc, genai_errors.APIError):
         code = getattr(exc, "code", None)
         message = str(getattr(exc, "message", "")).lower()
+        quota_markers = ("quota", "credit", "budget", "limit_source", "spending")
+        if code == 402 or (code == 403 and any(marker in message for marker in quota_markers)):
+            return ProviderQuotaError()
         if code in (400, 401, 403) or "api key" in message or "api_key" in message:
             return InvalidApiKeyError()
         if code == 429 or "quota" in message or "rate limit" in message:

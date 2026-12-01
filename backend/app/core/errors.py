@@ -71,3 +71,47 @@ class RenderError(AppError):
     status_code = 500
     code = "render_error"
     default_message = "No se pudo generar la imagen a partir de los comandos recibidos."
+
+
+class MissingApiKeyError(AppError):
+    status_code = 401
+    code = "missing_api_key"
+    default_message = (
+        "Falta la API key. Configura la variable de entorno del proveedor en el "
+        "backend o pégala en el campo «API key de tu IA»."
+    )
+
+
+class DemoUnavailableError(AppError):
+    status_code = 503
+    code = "demo_unavailable"
+    default_message = (
+        "La demo pública no está disponible todavía: falta la clave privada del "
+        "servidor (DEMO_API_KEY). Inténtalo más tarde."
+    )
+
+
+class DemoLimitReachedError(AppError):
+    status_code = 429
+    code = "demo_limit_reached"
+    default_message = (
+        "Has agotado tus 10 generaciones gratuitas. Puedes seguir usando la "
+        "aplicación con tu propia API key."
+    )
+
+
+class RateLimitError(AppError):
+    status_code = 429
+    code = "rate_limited"
+    default_message = (
+        "Demasiadas solicitudes desde esta conexión. Espera un momento e inténtalo de nuevo."
+    )
+
+
+class ProviderQuotaError(AppError):
+    status_code = 503
+    code = "provider_quota_exhausted"
+    default_message = (
+        "El proveedor está temporalmente indisponible por cuota o límites. "
+        "No se ha consumido ninguno de tus usos; inténtalo más tarde."
+    )
