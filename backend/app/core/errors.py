@@ -39,6 +39,10 @@ class QuotaExceededError(AppError):
     code = "quota_exceeded"
     default_message = "Se agotó la cuota o el límite de peticiones del proveedor. Inténtalo más tarde."
 
+    def __init__(self, message: str | None = None, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
 
 class ModelUnavailableError(AppError):
     status_code = 502

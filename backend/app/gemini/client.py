@@ -30,6 +30,7 @@ from app.gemini.schema import DRAWING_JSON_SCHEMA, PATCH_JSON_SCHEMA
 from app.providers.base import DrawingGenerator
 from app.providers.normalization import normalize_payload
 from app.providers.parsing import parse_drawing_text, parse_patch_text
+from app.providers.retry import run_with_retries
 
 __all__ = [
     "DrawingGenerator",
@@ -63,31 +64,35 @@ class GeminiDrawingGenerator:
         self.model = model or settings.gemini_model
 
     def generate(self, prompt: str, api_key: str, size: int | None = None) -> Drawing:
-        try:
-            # A fresh client per request: the key is used only for this call and
-            # is never stored on disk, in a database, or in module state.
-            client = genai.Client(api_key=api_key)
-            response: Any = client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=build_system_prompt(size),
-                    response_mime_type="application/json",
-                    response_json_schema=DRAWING_JSON_SCHEMA,
-                    temperature=1.0,
-                    max_output_tokens=8192,
-                ),
-            )
-        except Exception as exc:  # noqa: BLE001 - SDK errors vary by version
-            raise _translate_error(exc) from None
+        def operation(corrective_hint: str | None) -> Drawing:
+            contents = prompt if not corrective_hint else f"{prompt}\n\n{corrective_hint}"
+            try:
+                # A fresh client per request: the key is used only for this call
+                # and is never stored on disk, in a database, or in module state.
+                client = genai.Client(api_key=api_key)
+                response: Any = client.models.generate_content(
+                    model=self.model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=build_system_prompt(size),
+                        response_mime_type="application/json",
+                        response_json_schema=DRAWING_JSON_SCHEMA,
+                        temperature=1.0,
+                        max_output_tokens=8192,
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001 - SDK errors vary by version
+                raise _translate_error(exc) from None
 
-        parsed = getattr(response, "parsed", None)
-        if parsed is not None:
-            return validate_drawing(
-                normalize_payload(parsed) if isinstance(parsed, dict) else parsed,
-                expected_size=size,
-            )
-        return parse_drawing_text(getattr(response, "text", None), expected_size=size)
+            parsed = getattr(response, "parsed", None)
+            if parsed is not None:
+                return validate_drawing(
+                    normalize_payload(parsed) if isinstance(parsed, dict) else parsed,
+                    expected_size=size,
+                )
+            return parse_drawing_text(getattr(response, "text", None), expected_size=size)
+
+        return run_with_retries(operation)
 
     def generate_patch(
         self,
@@ -100,32 +105,39 @@ class GeminiDrawingGenerator:
         instruction = build_patch_user_prompt(
             prompt, build_patch_context(base, manual_edits), size
         )
-        try:
-            client = genai.Client(api_key=api_key)
-            response: Any = client.models.generate_content(
-                model=self.model,
-                contents=instruction,
-                config=types.GenerateContentConfig(
-                    system_instruction=PATCH_SYSTEM_PROMPT,
-                    response_mime_type="application/json",
-                    response_json_schema=PATCH_JSON_SCHEMA,
-                    temperature=1.0,
-                    max_output_tokens=8192,
-                ),
-            )
-        except Exception as exc:  # noqa: BLE001
-            raise _translate_error(exc) from None
 
-        parsed = getattr(response, "parsed", None)
-        if parsed is not None:
-            return parse_patch_text(
-                json.dumps(parsed) if isinstance(parsed, dict) else str(parsed),
-                base=base,
-                expected_size=size,
+        def operation(corrective_hint: str | None) -> Drawing:
+            contents = (
+                instruction if not corrective_hint else f"{instruction}\n\n{corrective_hint}"
             )
-        return parse_patch_text(
-            getattr(response, "text", None), base=base, expected_size=size
-        )
+            try:
+                client = genai.Client(api_key=api_key)
+                response: Any = client.models.generate_content(
+                    model=self.model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=PATCH_SYSTEM_PROMPT,
+                        response_mime_type="application/json",
+                        response_json_schema=PATCH_JSON_SCHEMA,
+                        temperature=1.0,
+                        max_output_tokens=8192,
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001
+                raise _translate_error(exc) from None
+
+            parsed = getattr(response, "parsed", None)
+            if parsed is not None:
+                return parse_patch_text(
+                    json.dumps(parsed) if isinstance(parsed, dict) else str(parsed),
+                    base=base,
+                    expected_size=size,
+                )
+            return parse_patch_text(
+                getattr(response, "text", None), base=base, expected_size=size
+            )
+
+        return run_with_retries(operation)
 
 
 def get_generator() -> DrawingGenerator:

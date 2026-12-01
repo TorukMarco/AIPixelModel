@@ -18,6 +18,7 @@ from app.gemini.prompts import (
 from app.providers.base import DrawingGenerator
 from app.providers.errors import map_http_error
 from app.providers.parsing import parse_drawing_text, parse_patch_text
+from app.providers.retry import run_with_retries
 
 
 class OpenAICompatibleGenerator(DrawingGenerator):
@@ -37,6 +38,20 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                 "Falta AI_MODEL. Configura el ID exacto del modelo de texto a utilizar."
             )
 
+        def operation(corrective_hint: str | None) -> Drawing:
+            return self._generate_once(prompt, api_key, size, corrective_hint)
+
+        return run_with_retries(operation)
+
+    def _generate_once(
+        self, prompt: str, api_key: str, size: int | None, corrective_hint: str | None
+    ) -> Drawing:
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": build_system_prompt(size)},
+            {"role": "user", "content": prompt},
+        ]
+        if corrective_hint:
+            messages.append({"role": "user", "content": corrective_hint})
         try:
             response = self._client.post(
                 f"{self.base_url}/chat/completions",
@@ -46,10 +61,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                 },
                 json={
                     "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": build_system_prompt(size)},
-                        {"role": "user", "content": prompt},
-                    ],
+                    "messages": messages,
                     "response_format": {"type": "json_object"},
                     "temperature": 1.0,
                 },
@@ -58,7 +70,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
             raise GeminiConnectionError() from None
 
         if response.status_code >= 400:
-            raise map_http_error(response.status_code, response.text)
+            raise map_http_error(response.status_code, response.text, response.headers)
 
         try:
             payload = response.json()
@@ -84,6 +96,26 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         instruction = build_patch_user_prompt(
             prompt, build_patch_context(base, manual_edits), size
         )
+
+        def operation(corrective_hint: str | None) -> Drawing:
+            return self._patch_once(instruction, api_key, base, size, corrective_hint)
+
+        return run_with_retries(operation)
+
+    def _patch_once(
+        self,
+        instruction: str,
+        api_key: str,
+        base: Drawing,
+        size: int | None,
+        corrective_hint: str | None,
+    ) -> Drawing:
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": PATCH_SYSTEM_PROMPT},
+            {"role": "user", "content": instruction},
+        ]
+        if corrective_hint:
+            messages.append({"role": "user", "content": corrective_hint})
         try:
             response = self._client.post(
                 f"{self.base_url}/chat/completions",
@@ -93,10 +125,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                 },
                 json={
                     "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": PATCH_SYSTEM_PROMPT},
-                        {"role": "user", "content": instruction},
-                    ],
+                    "messages": messages,
                     "response_format": {"type": "json_object"},
                     "temperature": 1.0,
                 },
@@ -105,7 +134,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
             raise GeminiConnectionError() from None
 
         if response.status_code >= 400:
-            raise map_http_error(response.status_code, response.text)
+            raise map_http_error(response.status_code, response.text, response.headers)
 
         try:
             text = response.json()["choices"][0]["message"]["content"]

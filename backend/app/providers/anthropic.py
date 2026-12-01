@@ -18,6 +18,7 @@ from app.gemini.prompts import (
 from app.providers.base import DrawingGenerator
 from app.providers.errors import map_http_error
 from app.providers.parsing import parse_drawing_text, parse_patch_text
+from app.providers.retry import run_with_retries
 
 
 class AnthropicGenerator(DrawingGenerator):
@@ -37,6 +38,15 @@ class AnthropicGenerator(DrawingGenerator):
                 "Falta AI_MODEL. Configura el ID exacto del modelo de texto a utilizar."
             )
 
+        def operation(corrective_hint: str | None) -> Drawing:
+            return self._generate_once(prompt, api_key, size, corrective_hint)
+
+        return run_with_retries(operation)
+
+    def _generate_once(
+        self, prompt: str, api_key: str, size: int | None, corrective_hint: str | None
+    ) -> Drawing:
+        user_content = prompt if not corrective_hint else f"{prompt}\n\n{corrective_hint}"
         try:
             response = self._client.post(
                 f"{self.base_url}/messages",
@@ -49,14 +59,14 @@ class AnthropicGenerator(DrawingGenerator):
                     "model": self.model,
                     "max_tokens": 8192,
                     "system": build_system_prompt(size),
-                    "messages": [{"role": "user", "content": prompt}],
+                    "messages": [{"role": "user", "content": user_content}],
                 },
             )
         except httpx.HTTPError:
             raise GeminiConnectionError() from None
 
         if response.status_code >= 400:
-            raise map_http_error(response.status_code, response.text)
+            raise map_http_error(response.status_code, response.text, response.headers)
 
         try:
             blocks = response.json()["content"]
@@ -86,6 +96,21 @@ class AnthropicGenerator(DrawingGenerator):
         instruction = build_patch_user_prompt(
             prompt, build_patch_context(base, manual_edits), size
         )
+
+        def operation(corrective_hint: str | None) -> Drawing:
+            return self._patch_once(instruction, api_key, base, size, corrective_hint)
+
+        return run_with_retries(operation)
+
+    def _patch_once(
+        self,
+        instruction: str,
+        api_key: str,
+        base: Drawing,
+        size: int | None,
+        corrective_hint: str | None,
+    ) -> Drawing:
+        user_content = instruction if not corrective_hint else f"{instruction}\n\n{corrective_hint}"
         try:
             response = self._client.post(
                 f"{self.base_url}/messages",
@@ -98,14 +123,14 @@ class AnthropicGenerator(DrawingGenerator):
                     "model": self.model,
                     "max_tokens": 8192,
                     "system": PATCH_SYSTEM_PROMPT,
-                    "messages": [{"role": "user", "content": instruction}],
+                    "messages": [{"role": "user", "content": user_content}],
                 },
             )
         except httpx.HTTPError:
             raise GeminiConnectionError() from None
 
         if response.status_code >= 400:
-            raise map_http_error(response.status_code, response.text)
+            raise map_http_error(response.status_code, response.text, response.headers)
 
         try:
             blocks = response.json()["content"]
