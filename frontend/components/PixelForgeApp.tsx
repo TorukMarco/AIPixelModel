@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import EditorToolbar from "@/components/EditorToolbar";
 import PixelCanvas from "@/components/PixelCanvas";
-import { generatePixelArt, modifyPixelArt, PixelForgeApiError } from "@/services/api";
-import type { GeneratedImage, Resolution } from "@/types";
+import { getAppConfig, generatePixelArt, modifyPixelArt, PixelForgeApiError } from "@/services/api";
+import type { AppConfig, GeneratedImage, Resolution } from "@/types";
 import { usePixelEditor } from "@/hooks/usePixelEditor";
+import { needsApiKey, quotaMessage } from "@/lib/appConfig";
 import { resolveApiKey } from "@/lib/sessionKey";
 
 const ZOOM_FOR_SIZE: Record<Resolution, number> = { 16: 16, 32: 8, 64: 4 };
@@ -21,6 +22,9 @@ export default function PixelForgeApp() {
   const [image, setImage] = useState<GeneratedImage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [configLoading, setConfigLoading] = useState(true);
+  const [remaining, setRemaining] = useState<number | null>(null);
 
   const [patchPrompt, setPatchPrompt] = useState("");
   const [isPatching, setIsPatching] = useState(false);
@@ -29,19 +33,48 @@ export default function PixelForgeApp() {
   const [zoom, setZoom] = useState(8);
   const [grid, setGrid] = useState(true);
   const editor = usePixelEditor(image);
+  const askForKey = needsApiKey(config);
+  const busy = isGenerating || isPatching || configLoading;
+
+  useEffect(() => {
+    let active = true;
+    getAppConfig()
+      .then((loaded) => {
+        if (!active) return;
+        setConfig(loaded);
+        setRemaining(loaded.remaining);
+        if (!loaded.model_available) setError(loaded.model_message);
+        else if (!loaded.provider_available) {
+          setError(
+            "El proveedor está temporalmente indisponible por cuota. No se consumirán usos de la demo.",
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setError("No se pudo cargar la configuración del backend.");
+      })
+      .finally(() => {
+        if (active) setConfigLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isGenerating) return;
 
-    const key = resolveApiKey(apiKey, sessionKeyRef.current);
+    const key = askForKey ? resolveApiKey(apiKey, sessionKeyRef.current) : null;
     const description = prompt.trim();
-    if (!key) {
+    if (askForKey && !key) {
       setError("Introduce tu API key de IA.");
       return;
     }
-    sessionKeyRef.current = key;
-    setHasKey(true);
+    if (key) {
+      sessionKeyRef.current = key;
+      setHasKey(true);
+    }
     if (!description) {
       setError("Escribe qué quieres crear.");
       return;
@@ -54,6 +87,7 @@ export default function PixelForgeApp() {
     try {
       const result = await generatePixelArt({ api_key: key, prompt: description, size });
       setImage(result);
+      if (result.remaining !== undefined) setRemaining(result.remaining);
       setPreviousImage(null);
       setZoom(ZOOM_FOR_SIZE[size]);
     } catch (caught) {
@@ -71,14 +105,16 @@ export default function PixelForgeApp() {
     event.preventDefault();
     if (isPatching || !image) return;
 
-    const key = resolveApiKey(apiKey, sessionKeyRef.current);
+    const key = askForKey ? resolveApiKey(apiKey, sessionKeyRef.current) : null;
     const instruction = patchPrompt.trim();
-    if (!key) {
+    if (askForKey && !key) {
       setError("Introduce tu API key de IA para aplicar la modificación.");
       return;
     }
-    sessionKeyRef.current = key;
-    setHasKey(true);
+    if (key) {
+      sessionKeyRef.current = key;
+      setHasKey(true);
+    }
     if (!instruction) {
       setError("Describe el cambio que quieres aplicar.");
       return;
@@ -108,6 +144,7 @@ export default function PixelForgeApp() {
         manual_edits: editor.manualEdits,
         size: image.width as Resolution,
       });
+      if (result.remaining !== undefined) setRemaining(result.remaining);
 
       setPreviousImage({ ...image, image_base64: currentBase64 });
       setImage({
@@ -152,30 +189,36 @@ export default function PixelForgeApp() {
     <main className="page">
       <section className="app-card" aria-labelledby="app-title">
         <header className="app-header">
-          <h1 id="app-title">AIPixelModel</h1>
-          <p>Crea y edita pixel art ambiental con tu IA.</p>
+          <h1 id="app-title">Pixel Forge AI</h1>
+          <p>Crea y edita pixel art ambiental con tu IA (antes AIPixelModel).</p>
         </header>
 
         <form className="controls" onSubmit={handleCreate}>
-          <div className="field">
-            <label htmlFor="api-key">API key de tu IA</label>
-            <input
-              id="api-key"
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder={hasKey ? "Clave cargada en esta sesión" : "Pega aquí tu API key"}
-              autoComplete="off"
-              spellCheck={false}
-              disabled={isGenerating || isPatching}
-            />
-            {hasKey && (
-              <p className="key-status">
-                Clave cargada solo en esta sesión. Se olvida al cerrar o recargar.
-                Escribe otra clave para reemplazarla.
-              </p>
-            )}
-          </div>
+          {askForKey && (
+            <div className="field">
+              <label htmlFor="api-key">API key de tu IA</label>
+              <input
+                id="api-key"
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder={hasKey ? "Clave cargada en esta sesión" : "Pega aquí tu API key"}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={busy}
+              />
+              {hasKey && (
+                <p className="key-status">
+                  Clave cargada solo en esta sesión. Se olvida al cerrar o recargar.
+                  Escribe otra clave para reemplazarla.
+                </p>
+              )}
+            </div>
+          )}
+
+          <p className="key-status" role="status">
+            {quotaMessage(config, remaining)}
+          </p>
 
           <div className="field">
             <label htmlFor="prompt">¿Qué quieres crear?</label>
@@ -186,7 +229,7 @@ export default function PixelForgeApp() {
               placeholder="Árbol antiguo de fantasía, roca con cristales, pozo de piedra…"
               rows={4}
               maxLength={1000}
-              disabled={isGenerating || isPatching}
+              disabled={busy}
               required
             />
           </div>
@@ -197,7 +240,7 @@ export default function PixelForgeApp() {
               id="size"
               value={size}
               onChange={(event) => setSize(Number(event.target.value) as Resolution)}
-              disabled={isGenerating || isPatching}
+              disabled={busy}
             >
               <option value={16}>16 × 16</option>
               <option value={32}>32 × 32</option>
@@ -205,8 +248,8 @@ export default function PixelForgeApp() {
             </select>
           </div>
 
-          <button className="primary-button" type="submit" disabled={isGenerating || isPatching}>
-            {isGenerating ? "Generando…" : "Crear"}
+          <button className="primary-button" type="submit" disabled={busy}>
+            {configLoading ? "Cargando…" : isGenerating ? "Generando…" : "Crear"}
           </button>
 
           {error && (
@@ -231,7 +274,7 @@ export default function PixelForgeApp() {
             redo={editor.redo}
             canUndo={(editor.state?.past.length ?? 0) > 0}
             canRedo={(editor.state?.future.length ?? 0) > 0}
-            disabled={!image || isGenerating || isPatching}
+            disabled={!image || busy}
           />
 
           <div className="canvas-frame">
@@ -253,12 +296,12 @@ export default function PixelForgeApp() {
               placeholder="Oscurece la parte inferior, añade raíces, cambia a tonos otoñales…"
               rows={2}
               maxLength={500}
-              disabled={!image || isGenerating || isPatching}
+              disabled={!image || busy}
             />
             <button
               className="secondary-button"
               type="submit"
-              disabled={!image || isGenerating || isPatching}
+              disabled={!image || busy}
             >
               {isPatching ? "Aplicando…" : "Aplicar cambio"}
             </button>
@@ -282,7 +325,7 @@ export default function PixelForgeApp() {
             className="secondary-button"
             type="button"
             onClick={handleDownload}
-            disabled={!image || isGenerating || isPatching}
+            disabled={!image || busy}
           >
             Descargar PNG
           </button>

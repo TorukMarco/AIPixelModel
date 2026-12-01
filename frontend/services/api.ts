@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  AppConfig,
   GeneratedImage,
   GenerateRequest,
   ModifyRequest,
@@ -62,6 +63,22 @@ function checkImage(result: GeneratedImage | ModifyResponse): void {
       "El dibujo generado supera el límite de 64 × 64 píxeles.",
     );
   }
+}
+
+export async function getAppConfig(): Promise<AppConfig> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/config`);
+  } catch {
+    throw new PixelForgeApiError(
+      "No se pudo conectar con el backend. Comprueba que esté ejecutándose.",
+    );
+  }
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok || !data || typeof data !== "object") {
+    throw new PixelForgeApiError("No se pudo leer la configuración del servidor.");
+  }
+  return data as AppConfig;
 }
 
 export async function generatePixelArt(

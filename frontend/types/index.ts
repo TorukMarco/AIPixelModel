@@ -1,9 +1,22 @@
 export type Resolution = 16 | 32 | 64;
 
 export interface GenerateRequest {
-  api_key: string;
+  api_key?: string | null;
   prompt: string;
   size?: Resolution | null;
+}
+
+export interface AppConfig {
+  mode: "demo" | "local";
+  provider: string;
+  model: string | null;
+  model_available: boolean;
+  model_message: string;
+  server_key_configured: boolean;
+  demo_available: boolean;
+  guest_limit: number;
+  remaining: number | null;
+  provider_available: boolean;
 }
 
 export interface GeneratedImage {
@@ -16,10 +29,12 @@ export interface GeneratedImage {
   image_base64: string;
   mime_type: string;
   filename: string;
+  remaining?: number | null;
+  demo_mode?: boolean;
 }
 
 export interface ModifyRequest {
-  api_key: string;
+  api_key?: string | null;
   prompt: string;
   drawing: {
     width: number;
@@ -40,6 +55,8 @@ export interface ModifyResponse {
   image_base64: string;
   mime_type: string;
   filename: string;
+  remaining?: number | null;
+  demo_mode?: boolean;
 }
 
 export interface ApiErrorBody {
