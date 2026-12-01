@@ -1,1 +1,1 @@
-"""AIPixelModel backend package."""
+"""Pixel Forge AI backend package."""

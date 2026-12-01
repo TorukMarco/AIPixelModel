@@ -194,7 +194,7 @@ export default function PixelForgeApp() {
       <section className="app-card" aria-labelledby="app-title">
         <header className="app-header">
           <h1 id="app-title">Pixel Forge AI</h1>
-          <p>Crea y edita pixel art ambiental con tu IA (antes AIPixelModel).</p>
+          <p>Crea y edita pixel art ambiental con tu IA.</p>
         </header>
 
         <form className="controls" onSubmit={handleCreate}>

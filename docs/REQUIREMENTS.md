@@ -1,4 +1,4 @@
-# AIPixelModel — Requisitos del MVP 0.1
+# Pixel Forge AI — Requisitos del MVP 0.1
 
 ## Alcance
 

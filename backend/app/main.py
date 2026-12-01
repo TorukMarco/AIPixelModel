@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.demo.visitor import VISITOR_COOKIE
 
-app = FastAPI(title="AIPixelModel", version="0.2.0")
+app = FastAPI(title="Pixel Forge AI", version="0.4.0")
 
 app.add_middleware(
     CORSMiddleware,

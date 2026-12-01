@@ -1,4 +1,4 @@
-# Arquitectura de AIPixelModel
+# Arquitectura de Pixel Forge AI
 
 ## Capas
 

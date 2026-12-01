@@ -1,4 +1,4 @@
-# AIPixelModel — Estado de la tarea — versión 0.2 / 0.3 en curso
+# Pixel Forge AI — Estado de la tarea — versión 0.4
 
 ## 0.3 — F1 completada: configuración y credenciales
 
@@ -95,3 +95,25 @@
 
 Base de datos, cuentas, galerías, historial, capas, herramientas manuales,
 configuración avanzada ni despliegue público.
+
+---
+
+## 0.4 — Finalización y pulido (rama v0.4-finalizacion; sin push)
+
+Implementado por fases verificables (commits pequeños, locales; **no push**):
+
+- **A robustez:** `app/providers/retry.py`; reintento correctivo 1× (`invalid_commands`/JSON),
+  incl. `palette: list_type`; transporte/5xx 1× backoff; 429 1× `Retry-After` (tope 8 s);
+  no reintento auth/cuota/modelo/config; `map_http_error(headers)`; `QuotaExceededError.retry_after`;
+  conteo de cuota una vez. 153→195.
+- **B proveedores:** validación por capacidad; `openrouter/free`, `*:free`, prefijos; no imagen;
+  `model_supports_structured_outputs`; sin proveedor nuevo; JSON estructurado + reintento (no `json_schema` estricto forzado).
+- **C calidad artística:** `backend/scripts/art_eval.py`; 10×3; artefactos + revisión humana; NO validado.
+- **D editor:** verificado; `Coordinate≤63` NO defecto; tests 64×64.
+- **E `/api/modify`:** contrato `width`/`height`; patch estricto; preservación; errores; reintento reusado; tests.
+- **F demo:** auditoría; retry no dobla cuota; **single-process SQLite**; no migración.
+- **G limpieza:** `get_generator` legacy eliminado; `Pixel Forge AI`; sync contrato; `KNOWN_ISSUES` 0.4.
+- **H docs:** README **en inglés** portafolio; instalación; claves; env; proveedores; límites; roadmap; no secretos; no métricas inventadas.
+- **I verificación:** ver `TESTING.md`; backend ~195 + frontend 15; typecheck + build; honestos.
+
+**Pendiente humano:** revisión artística visual; clave de proveedor válida para eval real; capturas extra; **push** (sin autorización).

@@ -35,7 +35,6 @@ from app.providers.retry import run_with_retries
 __all__ = [
     "DrawingGenerator",
     "GeminiDrawingGenerator",
-    "get_generator",
     "_translate_error",
 ]
 
@@ -140,6 +139,5 @@ class GeminiDrawingGenerator:
         return run_with_retries(operation)
 
 
-def get_generator() -> DrawingGenerator:
-    """Legacy alias; the API now uses app.providers.factory.get_generator."""
-    return GeminiDrawingGenerator()
+# NOTE (0.4-G): removed legacy `get_generator`; use
+# `app.providers.factory.get_generator`. `DrawingGenerator` remains re-exported.

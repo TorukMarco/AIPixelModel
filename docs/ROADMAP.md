@@ -1,4 +1,4 @@
-# AIPixelModel — Hoja de ruta 0.2
+# Pixel Forge AI — Hoja de ruta 0.4
 
 Estado: **FASES 1–5 completadas técnicamente**. Pendiente la evaluación artística con clave real.
 
@@ -57,3 +57,27 @@ Estado: **FASES 1–5 completadas técnicamente**. Pendiente la evaluación art�
 ## Compatibilidad
 
 El MVP 0.1 debe seguir funcionando: `POST /api/generate` con `{api_key, prompt}`, `GET /api/health`, errores, PNG RGBA y nombre `aipixelmodel-{w}x{h}.png`. Las ampliaciones son aditivas; ningún campo existente se elimina.
+
+---
+
+## 0.4 — Finalización y pulido (candidata a publicación)
+
+Estado: **implementado y verificado técnicamente**; artefactos de evaluación
+artística listos para revisión humana; **calidad artística no auto-validada**.
+
+- **A** robustez de generación: reintento correctivo acotado + reintentos
+  diferenciados (`app/providers/retry.py`); `palette`/tipos; conteo de cuota único.
+- **B** proveedores/modelos: capacidad real; `openrouter/free`/`:free`; no imagen;
+  `model_supports_structured_outputs`; sin proveedor nuevo.
+- **C** calidad artística: arnés `scripts/art_eval.py`; revisión humana obligatoria.
+- **D** editor manual verificado; `Coordinate≤63` no es defecto; tests 64×64.
+- **E** `/api/modify` verificado; `width`/`height`; patch preserva; errores.
+- **F** demo auditada; no doble conteo con reintentos; **SQLite single-process**; sin migrar.
+- **G** limpieza; `get_generator` legacy eliminado; `Pixel Forge AI`; sync; docs 0.4.
+- **H** README en inglés; instalación; claves; env; proveedores; límites; roadmap; seguridad.
+- **I** verificación final honesta; sin ocultar tests; **sin push**.
+
+**No incluido:** persistencia/cuentas/galerías; multi-réplica; nuevos proveedores;
+generación directa de imágenes; `json_schema` estricto forzado; `size` alias en
+`/api/modify.drawing`; renombrar `app.gemini.*`; renombrar salida `aipixelmodel-`;
+push/despliegue sin autorización.

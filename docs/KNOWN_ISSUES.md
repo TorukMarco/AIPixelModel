@@ -1,41 +1,49 @@
-# Problemas conocidos y riesgos — inicio de 0.2
+# Problemas conocidos y riesgos — 0.4
 
-## Heredados del MVP
+## Resueltos en 0.4
 
-- El proveedor por defecto en código es Gemini; el usuario verificó OpenRouter con `AI_PROVIDER=openai-compatible`. No existe un `.env` versionado (solo ejemplos), así que la configuración efectiva depende del entorno del proceso.
-- `app.gemini.client` conserva un `get_generator()` legacy con el mismo nombre que `app.providers.factory.get_generator`. Los tests usan el de la fábrica; no eliminar sin revisar importaciones.
-- `DRAWING_JSON_SCHEMA` y `SYSTEM_PROMPT` son fuentes separadas de la definición de comandos. Todo comando nuevo debe sincronizarse en `models.py`, `validator.py`, `engine.py`, `schema.py` y `prompts.py`.
-- `Coordinate` tiene tope 63 y `SIZE` del schema va de 16 a 64; cualquier cambio de resolución debe reflejarse en ambos sitios.
-- `docs/TESTING.md` afirmaba que producción usaba siempre `GeminiDrawingGenerator`; se corrige en esta fase.
-- Advertencias no bloqueantes: `DeprecationWarning` de `google-genai`, aviso de Starlette sobre `httpx` en `TestClient`.
+- ~~`invalid_commands (palette: list_type)` sin reintento~~ → validación estricta
+  + **un reintento correctivo acotado** con pista segura del campo (`app/providers/retry.py`).
+- ~~429 sin `Retry-After`, sin reintento diferenciado~~ → reintento único con
+  espera controlada respetando `Retry-After` (tope 8 s); 5xx/transporte 1× con backoff;
+  **sin** reintento en `invalid_api_key`, `provider_quota_exhausted`, `model_unavailable`,
+  configuración, validación de usuario; **no** bucles infinitos; **conteo de cuota una sola vez**.
+- ~~`openrouter/free` rechazado por prefijo~~ → aceptado si está en catálogo;
+  validación por **capacidad real**; prefijos ampliados; fallback offline.
+- ~~`Coordinate` tope 63 "vs 64×64"~~ → **no es defecto**: 64×64 usa 0..63;
+  `_check_bounds` valida contra `width/height`; `PositiveSize≤64` + `x+width<=W`.
+  Añadidos tests de borde. **Mantener `Coordinate` y tamaños en sync si cambia resolución.**
+- ~~`app.gemini.client.get_generator` legacy duplicado~~ → **eliminado** (0 referencias;
+  usar `app.providers.factory.get_generator`).
+- ~~docs `AIPixelModel` / ROADMAP 0.2~~ → **Pixel Forge AI**, 0.4.
+- Nombre de salida `aipixelmodel-{w}x{h}.png` se **mantiene** por compatibilidad (MVP).
 
-## Pérdida de información detectada (resuelta en 0.2)
+## Verificado técnicamente, pendiente humano
 
-- `GenerateResponse` ahora devuelve `background`, `palette` y `art_direction`,
-  además de `commands`. El frontend conserva esos datos y el buffer editable.
-- El estado editable ya existe en cliente (`usePixelEditor`) y se envía como
-  contexto a `/api/modify`.
+- **Calidad artística real NO validada automáticamente.** Arnés reproducible
+  `backend/scripts/art_eval.py`; artefactos + plantilla de revisión humana. Ver `ART_EVALUATION.md`.
+  No se marca mejora artística sin evidencia visual. *(Este modelo no puede inspeccionar imágenes.)*
+- **Capturas reales adicionales:** existe `docs/screenshots/ui-local.jpeg`; más capturas pendientes de revisión humana.
 
 ## Limitaciones actuales
 
-- La evaluación artística real (cinco instrucciones de referencia) requiere una clave del usuario; sin ella solo se ha validado técnicamente con un proveedor simulado. Ver `docs/ART_EVALUATION.md`.
-- El historial de edición se limita a 50 instantáneas y el registro de ediciones manuales a 200 entradas para no consumir memoria excesiva.
-- Deshacer/rehacer actúa sobre el buffer de píxeles; el registro enviado como contexto al proveedor incluye todas las ediciones manuales de la sesión, incluso las ya deshechas.
-- No hay persistencia entre recargas de página: el estado editable y la clave API viven en memoria; al recargar hay que pegar la clave de nuevo.
-- Anthropic no tiene modo JSON nativo; una respuesta mal formada se rechaza.
-- No se hará push a GitHub sin autorización explícita.
+- Sin persistencia entre recargas; sin cuentas/galerías/historial; estado editable y clave pegada en memoria.
+- Historial 50 snapshots; ediciones manuales 200.
+- **Anthropic sin modo JSON nativo**; validación estricta + reintento correctivo; malformada puede rechazarse.
+- **SQLite demo single-process.** No multi-réplica; para escalar, base compartida (no incluido).
+- La demo sin cuentas no es autenticación: borrar cookie + cambiar IP = nuevo visitante.
+- `DEMO_API_KEY` también es sal para firmar cookie y hashear IP; rotarla invalida cookies.
+- Cuota del proveedor separada; `provider_available` por cooldown; sin reintento infinito.
+- `DRAWING_JSON_SCHEMA` + `SYSTEM_PROMPT` fuentes separadas; sincronizar con los 11 comandos;
+  `PATCH_JSON_SCHEMA`/`PATCH_SYSTEM_PROMPT` con `PatchPayload`; `Palette` 1..16 `#RRGGBB`.
+- Paquete `app.gemini.*` (prompts/schema) compartido por proveedores; no renombrar en 0.4.
+- Payload cliente `/api/modify.drawing` **no** se normaliza (estricto `width`/`height`, sin `size`).
+- Warnings no bloqueantes: `google-genai` `DeprecationWarning`, Starlette `httpx2` en `TestClient`.
+- `npm`/`pip` no fijados a un solo gestor extra; requisitos base Python 3.10+/Node 18+.
 
-## Incorporado en 0.3
+## Reintentos: interacción con cuota
 
-- La validación de modelos usa un catálogo local de prefijos y, cuando está
-  disponible, el catálogo público de OpenRouter (caché de una hora). Un modelo
-  nuevo válido podría no estar en la lista de prefijos: hay que añadirlo allí.
-- La demo con SQLite de un único proceso no se comparte entre réplicas; para
-  escalar horizontalmente hay que mover `visitors`, `ip_activity` y
-  `provider_failures` a PostgreSQL con transacciones `SELECT … FOR UPDATE`.
-- Una visita que borra la cookie y cambia de IP obtiene un nuevo visitante y
-  10 usos nuevos: es una demo sin cuentas, no un sistema de autenticación.
-- `DEMO_API_KEY` se usa también como sal para firmar la cookie y hashear IPs;
-  rotarla invalida las cookies existentes.
-- Los modelos de texto pueden devolver comandos inválidos; el error es legible
-  pero no hay reintento automático.
+- Reintentos **dentro** de una llamada lógica; **no** duplican descuento de usos.
+- Visitante descuenta **una vez** al éxito final; fallo interno/proveedor no descuenta.
+- Cuota del proveedor `record_provider_failure` **una vez** al fallo final; no duplicado por reintento.
+- Reintento 429 no supera el límite por visitante (bajo el lock por visitante).

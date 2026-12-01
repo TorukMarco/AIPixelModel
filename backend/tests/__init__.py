@@ -1,1 +1,1 @@
-"""Automated tests for AIPixelModel."""
+"""Automated tests for Pixel Forge AI."""

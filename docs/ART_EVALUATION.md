@@ -67,3 +67,49 @@ Esto demuestra que 0.2 es funcional y editable; **no sustituye la evaluación ar
 3. Capturar capturas de pantalla y rellenar la tabla anterior con observaciones reales.
 4. Comparar con el mismo prompt en el tag `v0.1.0-mvp`.
 5. Registrar aquí los resultados; no marcar la mejora artística como verificada sin evidencia.
+
+---
+
+## 0.4 — Arnés reproducible + estado honesto
+
+**Calidad artística NO validada automáticamente.** El correcto funcionamiento
+técnico no implica calidad artística; las métricas estadísticas y las
+representaciones ASCII **no** sustituyen la revisión visual. Este modelo no
+puede inspeccionar imágenes; los artefactos se preparan para **revisión humana**.
+
+### Arnés
+
+`backend/scripts/art_eval.py` (sin proveedor nuevo; mismas validaciones + Pillow):
+
+```powershell
+cd backend
+python -m scripts.art_eval --out ..\artifacts\art-eval                 # modo real; requiere clave válida
+python -m scripts.art_eval --out ..\artifacts\art-eval --dry-run       # solo estructura; mocked; NO pixel art real
+python -m scripts.art_eval --categories personajes,armas --sizes 16,32
+```
+
+Genera:
+
+- **10 categorías × 16/32/64**: personajes, criaturas, objetos RPG, armas,
+  entornos/naturaleza, iconos pequeños, transparencia, paleta pedida,
+  composición, complejidad (con prompts reproducibles).
+- PNG organizados `artifacts/art-eval/<categoria>/<slug>-<tamano>.png`.
+- `contact-sheet.png`, `manifest.json`, `SCORING_TEMPLATE.md`.
+- `manifest.json` incluye `artistic_quality_validated: false`, `dry_run`,
+  `real_provider_used`, métricas técnicas y `failures` (no se ocultan).
+- `--dry-run` usa un proveedor simulado **claramente etiquetado**; no produce
+  arte real. Modo real requiere clave válida (no se incluye; no se escribe en disco).
+
+### Criterios a evaluar (revisión humana 1–5)
+
+Silueta reconocible; legibilidad a tamaño real; coherencia de paleta; contraste;
+iluminación coherente; agrupaciones intencionales; limpieza sin ruido/AA;
+resolución adecuada; fidelidad a la instrucción; transparencia correcta;
+diferenciación de objetos; pixel art auténtico. (Ver `SCORING_TEMPLATE.md`.)
+
+### Verificación previa con clave real (temporal, sin concluir calidad)
+
+En una ronda previa con OpenRouter (modelo de texto gratuito), 14/15
+generaciones fueron técnicamente válidas y conservaban tamaño; 1 fallo
+`invalid_commands (palette: list_type)`; 3× `429`. **Eso no es una evaluación
+artística.** No se marca mejora artística sin revisión visual humana.

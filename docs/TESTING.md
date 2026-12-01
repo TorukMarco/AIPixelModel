@@ -1,4 +1,4 @@
-# AIPixelModel — Pruebas
+# Pixel Forge AI — Pruebas
 
 ## Ejecución
 
@@ -18,6 +18,7 @@ Frontend:
 
 ```powershell
 cd frontend
+npm test          # Vitest
 npm run typecheck
 npm run build
 ```
@@ -117,6 +118,9 @@ reutilización de la clave en memoria y rechazo cuando no hay ninguna.
 `frontend/tests/appConfig.test.ts` (Vitest, 4 pruebas): cuándo pedir clave
 (según modo demo y clave del servidor) y mensajes de cuota restante/agotada.
 
-Resultado actual: **153 pruebas backend + 13 pruebas frontend pasan**;
-`npm run typecheck` y `npm run build` correctos. Ninguna prueba llama a un
-proveedor real ni consume cuota.
+Resultado actual (0.4, rama v0.4-finalizacion): **~195 pruebas backend + 15 pruebas
+frontend pasan**; `npm test`, `npm run typecheck` y `npm run build` correctos.
+Ninguna prueba llama a un proveedor real ni consume cuota. Pruebas añadidas en
+0.4: `tests/test_retry.py`, `tests/test_capabilities.py`, `tests/test_art_eval.py`,
+y casos de `/api/modify`, `Coordinate`/64×64, conteo de cuota con reintento y
+`/api/modify`. Cualquier test en rojo se reporta; no se oculta.
