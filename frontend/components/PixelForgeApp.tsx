@@ -43,7 +43,11 @@ export default function PixelForgeApp() {
         if (!active) return;
         setConfig(loaded);
         setRemaining(loaded.remaining);
-        if (!loaded.model_available) setError(loaded.model_message);
+        if (loaded.mode === "demo" && !loaded.demo_available) {
+          setError(
+            "La demo pública no está disponible: falta DEMO_API_KEY en el servidor.",
+          );
+        } else if (!loaded.model_available) setError(loaded.model_message);
         else if (!loaded.provider_available) {
           setError(
             "El proveedor está temporalmente indisponible por cuota. No se consumirán usos de la demo.",
