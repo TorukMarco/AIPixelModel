@@ -41,7 +41,11 @@ async function postJson<T>(path: string, body: unknown, fallback: string): Promi
 
   if (!response.ok) {
     const error = (data as ApiErrorBody | null)?.error;
-    throw new PixelForgeApiError(error?.message ?? fallback, error?.code);
+    if (error?.message) {
+      throw new PixelForgeApiError(error.message, error.code);
+    }
+    // Never hide the real cause behind a generic message.
+    throw new PixelForgeApiError(`${fallback} (HTTP ${response.status})`, `http_${response.status}`);
   }
 
   if (!data || typeof data !== "object") {
