@@ -60,6 +60,7 @@ def test_openai_compatible_success_and_request_shape() -> None:
     body = captured["body"]
     assert body["model"] == "test-model"  # type: ignore[index]
     assert body["response_format"] == {"type": "json_object"}  # type: ignore[index]
+    assert body["max_tokens"] == 8192  # type: ignore[index]
     assert body["messages"][0]["role"] == "system"  # type: ignore[index]
 
 
@@ -86,6 +87,29 @@ def test_openai_compatible_rejects_invalid_json() -> None:
 def test_openai_compatible_error_mapping(status: int, expected: type[Exception]) -> None:
     generator = _openai_generator(lambda _request: httpx.Response(status, text="error"))
     with pytest.raises(expected):
+        generator.generate("un gato", "clave-de-prueba")
+
+
+def test_openai_compatible_rejects_oversized_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = SimpleNamespace(
+        ai_model="test-model",
+        openai_base_url="https://api.openai.com/v1",
+        provider_timeout_seconds=5.0,
+        max_provider_response_bytes=50,
+    )
+    monkeypatch.setattr("app.providers.openai_compatible.settings", fake)
+    generator = OpenAICompatibleGenerator(
+        model="test-model",
+        base_url="https://api.openai.com/v1",
+        client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda _r: httpx.Response(200, json={"choices": [{"message": {"content": "a" * 200}}]})
+            )
+        ),
+    )
+    with pytest.raises(InvalidResponseError):
         generator.generate("un gato", "clave-de-prueba")
 
 

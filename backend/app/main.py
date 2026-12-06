@@ -17,7 +17,7 @@ app = FastAPI(title="Pixel Forge AI", version="0.4.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
-    allow_credentials=False,
+    allow_credentials=settings.cors_allow_credentials and "*" not in settings.cors_origins,
     allow_methods=["POST", "GET"],
     allow_headers=["Content-Type"],
 )
@@ -35,7 +35,7 @@ async def demo_cookie_on_error_responses(request: Request, call_next):
             VISITOR_COOKIE,
             signed,
             httponly=True,
-            samesite="lax",
+            samesite=getattr(settings, "demo_cookie_samesite", "lax"),
             secure=settings.demo_cookie_secure,
             max_age=60 * 60 * 24 * 30,
             path="/",

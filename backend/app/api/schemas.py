@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.config import settings
 
 
 class GenerateRequest(BaseModel):
+    # A client cannot inject a provider, model, URL or other internal setting.
+    model_config = ConfigDict(extra="forbid")
+
     # Optional: in demo mode the server key is used; in local mode it may also
     # come from a provider-specific environment variable.
     api_key: str | None = Field(default=None, max_length=settings.max_api_key_chars)
@@ -25,11 +28,15 @@ class GenerateRequest(BaseModel):
 
 
 class ModifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     api_key: str | None = Field(default=None, max_length=settings.max_api_key_chars)
     prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
     drawing: dict[str, Any]
-    image_base64: str
-    manual_edits: list[dict[str, Any]] = Field(default_factory=list)
+    image_base64: str = Field(min_length=1, max_length=settings.max_image_base64_chars)
+    manual_edits: list[dict[str, Any]] = Field(
+        default_factory=list, max_length=200
+    )
     size: Literal[16, 32, 64] | None = None
 
     @field_validator("api_key", "prompt", mode="before")
@@ -74,6 +81,10 @@ class GenerateResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+class ReadyResponse(BaseModel):
+    status: Literal["ready", "unavailable"]
 
 
 class ConfigResponse(BaseModel):

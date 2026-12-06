@@ -56,6 +56,11 @@ class Settings:
         ).split(",")
         if origin.strip()
     )
+    # Only enable for a cross-origin deployment with an exact allow-list.
+    # Never combine credentials with "*".
+    cors_allow_credentials: bool = os.getenv(
+        "CORS_ALLOW_CREDENTIALS", ""
+    ).strip().lower() in {"1", "true", "yes"}
 
     # Server-side credentials. They are read only from the environment, never
     # from SQLite, logs, the repository or the frontend.
@@ -79,6 +84,56 @@ class Settings:
     demo_cookie_secure: bool = os.getenv("DEMO_COOKIE_SECURE", "").strip().lower() in {
         "1", "true", "yes"
     }
+    demo_cookie_samesite: str = os.getenv("DEMO_COOKIE_SAMESITE", "lax").strip().lower()
+
+    # Independent, high-entropy secrets. They must never be derived from an API
+    # key or have an insecure fallback. Both are mandatory in demo mode.
+    demo_cookie_secret: str = os.getenv("DEMO_COOKIE_SECRET", "").strip()
+    demo_ip_salt: str = os.getenv("DEMO_IP_SALT", "").strip()
+
+    # Maximum simultaneous paid provider calls in the public demo (0 = no cap).
+    demo_max_concurrent_generations: int = _int_env("DEMO_MAX_CONCURRENT_GENERATIONS", 4)
+    # Only trust X-Forwarded-For when the direct peer is an authorised proxy.
+    # Comma-separated exact IPs; empty means never trust the header.
+    demo_trusted_proxy_ips: tuple[str, ...] = tuple(
+        value.strip()
+        for value in os.getenv("DEMO_TRUSTED_PROXY_IPS", "").split(",")
+        if value.strip()
+    )
+    # Bounds for provider responses and client-supplied images.
+    max_provider_response_bytes: int = _int_env("MAX_PROVIDER_RESPONSE_BYTES", 2 * 1024 * 1024)
+    max_image_base64_chars: int = _int_env("MAX_IMAGE_BASE64_CHARS", 2 * 1024 * 1024)
+
+
+MIN_DEMO_SECRET_LENGTH = 32
+
+
+def validate_demo_config(config: Settings | None = None) -> list[str]:
+    """Fail-closed validation of the public demo secrets and limits.
+
+    Returns a list of problems (empty means ready). It never returns or logs
+    the secret values themselves.
+    """
+    current = config or settings
+    if not current.demo_mode:
+        return []
+
+    problems: list[str] = []
+    for name, value in (
+        ("DEMO_COOKIE_SECRET", current.demo_cookie_secret),
+        ("DEMO_IP_SALT", current.demo_ip_salt),
+    ):
+        if len(value) < MIN_DEMO_SECRET_LENGTH:
+            problems.append(f"{name} debe tener al menos {MIN_DEMO_SECRET_LENGTH} caracteres")
+        elif value in {"pixel-forge-demo", "changeme", "secret"} or value.lower().startswith("change"):
+            problems.append(f"{name} no puede ser un valor de ejemplo")
+        if value and value == (current.demo_api_key or ""):
+            problems.append(f"{name} no puede ser igual a DEMO_API_KEY")
+    if current.demo_cookie_secret and current.demo_cookie_secret == current.demo_ip_salt:
+        problems.append("DEMO_COOKIE_SECRET y DEMO_IP_SALT deben ser distintos")
+    if not current.demo_api_key:
+        problems.append("DEMO_API_KEY falta o está vacía")
+    return problems
 
 
 settings = Settings()

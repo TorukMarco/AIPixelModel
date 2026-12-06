@@ -95,6 +95,15 @@ class DemoUnavailableError(AppError):
     )
 
 
+class DemoConfigurationError(AppError):
+    status_code = 503
+    code = "demo_misconfigured"
+    default_message = (
+        "La demo pública no está configurada de forma segura. Revisa DEMO_COOKIE_SECRET, "
+        "DEMO_IP_SALT y DEMO_API_KEY en el servidor."
+    )
+
+
 class DemoLimitReachedError(AppError):
     status_code = 429
     code = "demo_limit_reached"
@@ -109,6 +118,14 @@ class RateLimitError(AppError):
     code = "rate_limited"
     default_message = (
         "Demasiadas solicitudes desde esta conexión. Espera un momento e inténtalo de nuevo."
+    )
+
+
+class ReservationError(AppError):
+    status_code = 409
+    code = "reservation_expired"
+    default_message = (
+        "La reserva de generación caducó o ya se usó. Inténtalo de nuevo."
     )
 
 

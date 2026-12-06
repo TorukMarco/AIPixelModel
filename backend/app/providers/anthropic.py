@@ -68,6 +68,9 @@ class AnthropicGenerator(DrawingGenerator):
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text, response.headers)
 
+        if len(response.content) > settings.max_provider_response_bytes:
+            raise InvalidResponseError()
+
         try:
             blocks = response.json()["content"]
             text = "".join(
@@ -131,6 +134,9 @@ class AnthropicGenerator(DrawingGenerator):
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text, response.headers)
+
+        if len(response.content) > settings.max_provider_response_bytes:
+            raise InvalidResponseError()
 
         try:
             blocks = response.json()["content"]

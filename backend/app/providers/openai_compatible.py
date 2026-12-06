@@ -64,6 +64,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                     "messages": messages,
                     "response_format": {"type": "json_object"},
                     "temperature": 1.0,
+                    "max_tokens": 8192,
                 },
             )
         except httpx.HTTPError:
@@ -71,6 +72,9 @@ class OpenAICompatibleGenerator(DrawingGenerator):
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text, response.headers)
+
+        if len(response.content) > settings.max_provider_response_bytes:
+            raise InvalidResponseError()
 
         try:
             payload = response.json()
@@ -128,6 +132,7 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                     "messages": messages,
                     "response_format": {"type": "json_object"},
                     "temperature": 1.0,
+                    "max_tokens": 8192,
                 },
             )
         except httpx.HTTPError:
@@ -135,6 +140,9 @@ class OpenAICompatibleGenerator(DrawingGenerator):
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text, response.headers)
+
+        if len(response.content) > settings.max_provider_response_bytes:
+            raise InvalidResponseError()
 
         try:
             text = response.json()["choices"][0]["message"]["content"]
