@@ -34,6 +34,9 @@ describe("quotaMessage", () => {
     expect(quotaMessage(demo, null)).toContain("10 generaciones gratuitas");
     expect(quotaMessage(demo, 4)).toContain("Te quedan 4 de 10");
     expect(quotaMessage(demo, 0)).toContain("Has agotado");
+    expect(quotaMessage({ ...demo, demo_available: false }, null)).toContain(
+      "no está disponible temporalmente",
+    );
   });
 
   it("does not promise free usage in local mode", () => {

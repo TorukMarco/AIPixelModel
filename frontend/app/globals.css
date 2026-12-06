@@ -62,10 +62,22 @@ body {
 }
 
 .controls,
-.preview {
+.preview,
+.local-controls,
+.demo-controls {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.quota-banner {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.95rem;
 }
 
 .field {

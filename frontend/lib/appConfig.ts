@@ -14,6 +14,9 @@ export function quotaMessage(config: AppConfig | null, remaining: number | null)
     }
     return "";
   }
+  if (!config.demo_available) {
+    return "La demo no está disponible temporalmente. Vuelve a intentarlo más tarde.";
+  }
   if (remaining === 0) {
     return "Has agotado tus generaciones gratuitas. Puedes instalar el proyecto con tu propia API key.";
   }

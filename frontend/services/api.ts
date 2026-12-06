@@ -7,7 +7,10 @@ import type {
   ModifyResponse,
 } from "@/types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// Empty means same-origin: Next.js proxies /api/* to the backend via next.config.ts.
+// A cross-origin override is still supported for local development, but then the
+// backend must allow that exact origin with credentials.
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
 export class PixelForgeApiError extends Error {
   readonly code?: string;
@@ -24,6 +27,7 @@ async function postJson<T>(path: string, body: unknown, fallback: string): Promi
   try {
     response = await fetch(`${API_URL}${path}`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -68,7 +72,7 @@ function checkImage(result: GeneratedImage | ModifyResponse): void {
 export async function getAppConfig(): Promise<AppConfig> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/api/config`);
+    response = await fetch(`${API_URL}/api/config`, { credentials: "include" });
   } catch {
     throw new PixelForgeApiError(
       "No se pudo conectar con el backend. Comprueba que esté ejecutándose.",
