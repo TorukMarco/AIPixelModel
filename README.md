@@ -85,7 +85,7 @@ browser (Next.js / React / TypeScript)
    │  POST /api/generate          → { prompt, size, api_key? }
    │  POST /api/modify            → { prompt, drawing, image_base64, manual_edits, api_key?, size? }
    ▼
-Next.js rewrite /api/* → backend (same origin; HttpOnly cookie works without CORS)
+Next.js BFF route handler /api/* → backend (same origin; HttpOnly cookie works without CORS)
    ▼
 FastAPI (app/main.py, app/api)
    │  Demo: signed cookie (DEMO_COOKIE_SECRET) + atomic SQLite reservations
@@ -173,7 +173,7 @@ See [`backend/.env.example`](backend/.env.example) for the authoritative list. K
 | `DEMO_TRUSTED_PROXY_IPS` | Exact proxy IPs allowed to set `X-Forwarded-For`; empty = ignore it |
 | `CORS_ALLOW_CREDENTIALS` / `CORS_ORIGINS` | Cross-origin mode only; never combine credentials with `*` |
 | `MAX_PROVIDER_RESPONSE_BYTES` / `MAX_IMAGE_BASE64_CHARS` | Response and upload bounds |
-| `BACKEND_URL` (frontend) | Backend target for the Next.js `/api/*` rewrite |
+| `BACKEND_URL` (frontend) | Backend target for the same-origin `/api/*` BFF route handler |
 
 ## Local installation
 
@@ -237,7 +237,7 @@ npm run typecheck
 npm run build
 ```
 
-Current status (this repo, verified in this working tree): **backend 206 passed; frontend 18 passed; typecheck + production build OK; browser check of same-origin cookie OK; no test consumes real quota.** Non-blocking warnings documented. See [`docs/TESTING.md`](docs/TESTING.md).
+Current status (this repo, verified in this working tree): **backend 206 passed; frontend 21 passed; typecheck + production build OK; browser check of same-origin cookie OK; no test consumes real quota.** Non-blocking warnings documented. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Visual / artistic quality evaluation
 
@@ -274,7 +274,7 @@ DEMO_TRUSTED_PROXY_IPS=127.0.0.1
   generated independently (`openssl rand -hex 32`) and are never derived from
   `DEMO_API_KEY`.
 - The public frontend talks to `/api/*` on its own origin through the Next.js
-  rewrite, so the HttpOnly cookie works without exposing the backend or enabling
+  route handler, so the HttpOnly cookie works without exposing the backend or enabling
   cross-origin credentials. Only use `NEXT_PUBLIC_API_URL` + exact-origin CORS if
   you deliberately split the domains; never combine credentials with `*`.
 - **10 successful generations per anonymous visitor.** Each request atomically
@@ -294,7 +294,7 @@ DEMO_TRUSTED_PROXY_IPS=127.0.0.1
    If the host cannot keep SQLite files, use a shared database (not included).
 2. Inject `DEMO_API_KEY`, `DEMO_COOKIE_SECRET`, `DEMO_IP_SALT` as platform
    secrets. Do not put them in the repository or a Docker image.
-3. Serve Next.js and proxy `/api/*` to the backend (`BACKEND_URL`), or use exact
+3. Serve Next.js and let the `/api/*` BFF route forward to `BACKEND_URL`, or use exact
    CORS origins with credentials. Terminate HTTPS and set
    `DEMO_COOKIE_SECURE=true`.
 4. If the backend sits behind a reverse proxy, list the proxy IP in
@@ -346,7 +346,8 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md). **0.4** = robustness, capability valid
 | `rate_limited` | per-IP | wait |
 | `demo_misconfigured` | missing/short cookie secret or IP salt | generate two different 32+ char secrets; restart |
 | `reservation_expired` | generation took too long or was retried after expiry | retry; reserve TTL is server-side |
-| cookie lost between pages | frontend/backend split without CORS credentials | use the same-origin `/api/*` rewrite, or configure exact CORS + credentials |
+| cookie lost between pages | frontend/backend split without CORS credentials | use the same-origin `/api/*` BFF route, or configure exact CORS + credentials |
+| `ECONNRESET` / HTTP 500 on POST `/api/generate` | Next.js dev rewrite failing on request bodies | use the BFF route handler (`app/api/[...path]/route.ts`); rewrites are disabled |
 | `invalid_commands` | model broke strict contract | bounded corrective retry already applied; retry or use a stronger structured-output model |
 | `Cannot find module './571.js'` / `ENOENT ... pages-manifest.json` | `next dev` and `next build` shared `.next` | stop dev, delete `frontend/.next`, run `npm run dev` again; do not build while dev is running |
 

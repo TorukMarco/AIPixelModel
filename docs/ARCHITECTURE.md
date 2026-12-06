@@ -158,7 +158,7 @@ comandos inválidos dan 422 y un fallo de renderizado, 500.
 | `DEMO_TRUSTED_PROXY_IPS` | backend | vacío (ignorar `X-Forwarded-For`) |
 | `CORS_ALLOW_CREDENTIALS` | backend | `false` (solo con orígenes exactos) |
 | `MAX_PROVIDER_RESPONSE_BYTES` / `MAX_IMAGE_BASE64_CHARS` | backend | `2097152` |
-| `BACKEND_URL` | frontend | `http://127.0.0.1:8000` (rewrite `/api/*`) |
+| `BACKEND_URL` | frontend | `http://127.0.0.1:8000` (BFF route handler `/api/*`) |
 | `NEXT_PUBLIC_API_URL` | frontend | vacío (mismo origen; opción avanzada) |
 
 Todas las configuraciones viven en `backend/app/core/config.py`. Hay que
@@ -172,7 +172,8 @@ disponible para tu clave (ver README).
 - `extra="forbid"` y `strict=True` en los modelos Pydantic; unión discriminada por `type`.
 - Límites absolutos de coordenadas (0–63) y comprobación adicional contra el
   lienzo elegido.
-- API de mismo origen por defecto (rewrite de Next.js); la cookie no depende de CORS.
+- API de mismo origen por defecto (BFF `app/api/[...path]/route.ts`); se descartaron los
+  rewrites de `next.config.ts` porque fallaban con POST en este entorno. La cookie no depende de CORS.
   CORS configurable con lista exacta; credenciales solo si se activan explícitamente y nunca con `*`.
 - Claves solo en variables de entorno del servidor: nunca en SQLite, logs,
   respuestas HTTP ni repositorio. `.env` está excluido de Git.

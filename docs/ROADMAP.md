@@ -100,5 +100,5 @@ iniciar. **Sin commits, push ni despliegue** en esta fase.
   concurrencia global, `/api/ready` y redacción de `/api/config` en demo.
 - **E5** separación real `LocalStudio` / `DemoStudio` con `usePixelForge`,
   `GenerationForm` y `EditorPanel` compartidos; pruebas de render SSR.
-- **E6** documentación y verificación: **206 pruebas backend, 18 frontend**,
+- **E6** documentación y verificación: **206 pruebas backend, 21 frontend**,
   `typecheck` y `build` correctos, comprobación real de cookie tras proxy.

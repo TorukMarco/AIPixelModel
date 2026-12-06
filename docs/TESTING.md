@@ -130,8 +130,10 @@ reutilización de la clave en memoria y rechazo cuando no hay ninguna.
 - `frontend/tests/studios.test.ts`: Demo Studio no renderiza campo de clave ni
   configuración técnica; Local Studio conserva el campo; problemas de config se
   muestran sin nombres de secretos.
+- `frontend/tests/proxy.test.ts`: URL del BFF de mismo origen y cabeceras
+  hop-by-hop que no se reenvían.
 
-Resultado verificado: **206 pruebas backend + 18 frontend pasan**; `npm test`,
+Resultado verificado: **206 pruebas backend + 21 frontend pasan**; `npm test`,
 `npm run typecheck` y `npm run build` correctos. Ninguna prueba llama a un
 proveedor real ni consume cuota. Comprobación adicional en navegador: con
 `DEMO_MODE=true`, proveedor apuntado a un puerto cerrado y proxy `/api/*`, una
