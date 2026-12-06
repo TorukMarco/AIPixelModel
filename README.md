@@ -237,7 +237,7 @@ npm run typecheck
 npm run build
 ```
 
-Current status (this repo, verified in this working tree): **backend 206 passed; frontend 21 passed; typecheck + production build OK; browser check of same-origin cookie OK; no test consumes real quota.** Non-blocking warnings documented. See [`docs/TESTING.md`](docs/TESTING.md).
+Current status (this repo, verified in this working tree): **backend 208 passed; frontend 21 passed; typecheck + production build OK; browser check of same-origin cookie OK; no test consumes real quota.** Non-blocking warnings documented. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Visual / artistic quality evaluation
 

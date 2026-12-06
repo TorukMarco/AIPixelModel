@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import httpx
@@ -19,6 +20,49 @@ from app.providers.base import DrawingGenerator
 from app.providers.errors import map_http_error
 from app.providers.parsing import parse_drawing_text, parse_patch_text
 from app.providers.retry import run_with_retries
+
+logger = logging.getLogger(__name__)
+
+
+def _extract_response_text(payload: Any) -> str:
+    """Read the model answer, including reasoning-only providers.
+
+    Some OpenRouter models (Ernie, DeepSeek-style reasoning) return an empty
+    ``content`` and put the final answer in ``reasoning_content``/``reasoning``.
+    Others return an array of text parts. No key or raw body is ever logged.
+    """
+    if not isinstance(payload, dict):
+        raise InvalidResponseError()
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise InvalidResponseError()
+    choice = choices[0] if isinstance(choices[0], dict) else {}
+    message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+
+    for key in ("content", "reasoning_content", "reasoning"):
+        value = message.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+
+    parts = message.get("content")
+    if isinstance(parts, list):
+        texts = [
+            part.get("text", "")
+            for part in parts
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        ]
+        joined = "".join(texts).strip()
+        if joined:
+            return joined
+
+    # Safe diagnostic: shape only, never the key or the response body.
+    logger.warning(
+        "proveedor sin texto util: finish_reason=%s, message_keys=%s, keys=%s",
+        choice.get("finish_reason"),
+        sorted(message.keys()),
+        sorted(payload.keys()),
+    )
+    raise InvalidResponseError()
 
 
 class OpenAICompatibleGenerator(DrawingGenerator):
@@ -78,11 +122,10 @@ class OpenAICompatibleGenerator(DrawingGenerator):
 
         try:
             payload = response.json()
-            text = payload["choices"][0]["message"]["content"]
-        except (ValueError, TypeError, KeyError, IndexError):
+        except (ValueError, TypeError):
             raise InvalidResponseError() from None
 
-        return parse_drawing_text(text, expected_size=size)
+        return parse_drawing_text(_extract_response_text(payload), expected_size=size)
 
     def generate_patch(
         self,
@@ -145,8 +188,10 @@ class OpenAICompatibleGenerator(DrawingGenerator):
             raise InvalidResponseError()
 
         try:
-            text = response.json()["choices"][0]["message"]["content"]
-        except (ValueError, TypeError, KeyError, IndexError):
+            payload = response.json()
+        except (ValueError, TypeError):
             raise InvalidResponseError() from None
 
-        return parse_patch_text(text, base=base, expected_size=size)
+        return parse_patch_text(
+            _extract_response_text(payload), base=base, expected_size=size
+        )

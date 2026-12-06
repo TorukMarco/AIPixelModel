@@ -21,7 +21,7 @@ from app.core.errors import (
 )
 from app.providers.anthropic import AnthropicGenerator
 from app.providers.factory import get_generator
-from app.providers.openai_compatible import OpenAICompatibleGenerator
+from app.providers.openai_compatible import OpenAICompatibleGenerator, _extract_response_text
 from app.providers.parsing import parse_drawing_text
 from tests.conftest import drawing_payload
 
@@ -88,6 +88,27 @@ def test_openai_compatible_error_mapping(status: int, expected: type[Exception])
     generator = _openai_generator(lambda _request: httpx.Response(status, text="error"))
     with pytest.raises(expected):
         generator.generate("un gato", "clave-de-prueba")
+
+
+def test_response_text_from_reasoning_content_field() -> None:
+    payload = {
+        "choices": [
+            {
+                "message": {"content": "", "reasoning_content": DRAWING_JSON},
+                "finish_reason": "stop",
+            }
+        ]
+    }
+    assert _extract_response_text(payload) == DRAWING_JSON
+
+
+def test_response_text_from_content_parts() -> None:
+    payload = {
+        "choices": [
+            {"message": {"content": [{"type": "text", "text": DRAWING_JSON}]}}
+        ]
+    }
+    assert _extract_response_text(payload) == DRAWING_JSON
 
 
 def test_openai_compatible_rejects_oversized_response(

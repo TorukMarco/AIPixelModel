@@ -47,6 +47,11 @@
 - El proxy de mismo origen beneficia la cookie, pero el límite por IP ve al
   proxy salvo que se configure `DEMO_TRUSTED_PROXY_IPS` con su IP exacta.
 - `GET /api/ready` comprueba secretos y acceso a SQLite; no sustituye monitorización.
+- Algunos modelos gratuitos de OpenRouter son de razonamiento y devuelven el
+  texto en `reasoning_content`/`reasoning` con `content` vacío; el adaptador
+  OpenAI-compatible ya los acepta, pero el modelo por defecto de la verificación
+  local se cambió a `google/gemma-4-31b-it:free` (texto, `response_format`).
+  Los límites por minuto del proveedor pueden devolver 429.
 - Warnings no bloqueantes: `google-genai` `DeprecationWarning`, Starlette `httpx2` en `TestClient`.
 - `npm`/`pip` no fijados a un solo gestor extra; requisitos base Python 3.10+/Node 18+.
 
