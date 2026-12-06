@@ -348,6 +348,7 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md). **0.4** = robustness, capability valid
 | `reservation_expired` | generation took too long or was retried after expiry | retry; reserve TTL is server-side |
 | cookie lost between pages | frontend/backend split without CORS credentials | use the same-origin `/api/*` rewrite, or configure exact CORS + credentials |
 | `invalid_commands` | model broke strict contract | bounded corrective retry already applied; retry or use a stronger structured-output model |
+| `Cannot find module './571.js'` / `ENOENT ... pages-manifest.json` | `next dev` and `next build` shared `.next` | stop dev, delete `frontend/.next`, run `npm run dev` again; do not build while dev is running |
 
 ---
 
