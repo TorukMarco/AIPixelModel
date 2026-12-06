@@ -108,9 +108,9 @@ imágenes simuladas** en la interfaz.
 
 ### Frontend
 
-`frontend/tests/pixelEditor.test.ts` (Vitest, 6 pruebas): pintado, borrado,
-cuentagotas, deshacer/rehacer, coordenadas fuera de límites y conservación del
-registro de ediciones manuales tras un patch de IA.
+`frontend/tests/pixelEditor.test.ts` (Vitest, 8 pruebas): pintado, borrado,
+cuentagotas, deshacer/rehacer, coordenadas fuera de límites, conservación del
+registro de ediciones manuales tras un patch de IA y exactitud en 64×64.
 
 `frontend/tests/sessionKey.test.ts` (Vitest, 3 pruebas): clave recién pegada,
 reutilización de la clave en memoria y rechazo cuando no hay ninguna.
@@ -118,9 +118,23 @@ reutilización de la clave en memoria y rechazo cuando no hay ninguna.
 `frontend/tests/appConfig.test.ts` (Vitest, 4 pruebas): cuándo pedir clave
 (según modo demo y clave del servidor) y mensajes de cuota restante/agotada.
 
-Resultado actual (0.4, rama v0.4-finalizacion): **~195 pruebas backend + 15 pruebas
-frontend pasan**; `npm test`, `npm run typecheck` y `npm run build` correctos.
-Ninguna prueba llama a un proveedor real ni consume cuota. Pruebas añadidas en
-0.4: `tests/test_retry.py`, `tests/test_capabilities.py`, `tests/test_art_eval.py`,
-y casos de `/api/modify`, `Coordinate`/64×64, conteo de cuota con reintento y
-`/api/modify`. Cualquier test en rojo se reporta; no se oculta.
+### 0.5 — beta privada (ejecutadas en este árbol)
+
+- `test_demo_quota.py`: secretos independientes y fail-closed; firma invalidada
+  por rotación; hash de IP con sal dedicada; `X-Forwarded-For` solo desde proxy
+  de confianza; reserva/confirmar/liberar y expiración; 10 usos exactos; persistencia
+  al reiniciar el store; dos stores concurrentes sin superar 10; rate limit atómico;
+  clave del visitante y extras `provider`/`model` rechazados; redacción de
+  `/api/config`; 16 llamadas concurrentes → 10 éxitos.
+- `test_providers.py`: respuesta sobredimensionada se rechaza; `max_tokens` acotado.
+- `frontend/tests/studios.test.ts`: Demo Studio no renderiza campo de clave ni
+  configuración técnica; Local Studio conserva el campo; problemas de config se
+  muestran sin nombres de secretos.
+
+Resultado verificado: **206 pruebas backend + 18 frontend pasan**; `npm test`,
+`npm run typecheck` y `npm run build` correctos. Ninguna prueba llama a un
+proveedor real ni consume cuota. Comprobación adicional en navegador: con
+`DEMO_MODE=true`, proveedor apuntado a un puerto cerrado y proxy `/api/*`, una
+generación fallida estableció la cookie y el siguiente `/api/config` devolvió
+`remaining: 10`, confirmando que la cookie se conserva en el mismo origen.
+Cualquier test en rojo se reporta; no se oculta.

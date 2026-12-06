@@ -81,3 +81,24 @@ artística listos para revisión humana; **calidad artística no auto-validada**
 generación directa de imágenes; `json_schema` estricto forzado; `size` alias en
 `/api/modify.drawing`; renombrar `app.gemini.*`; renombrar salida `aipixelmodel-`;
 push/despliegue sin autorización.
+
+---
+
+## 0.5 — Preparación de beta privada (implementada, pendiente de revisión)
+
+Trabajo sobre el estado real: rama `master`, HEAD `e1c7f93`, árbol limpio al
+iniciar. **Sin commits, push ni despliegue** en esta fase.
+
+- **E1** secretos independientes `DEMO_COOKIE_SECRET` / `DEMO_IP_SALT`, longitud
+  mínima 32, sin fallback, validación fail-closed y pruebas de firma inválida.
+- **E2** proxy de mismo origen (`next.config.ts` rewrites `/api/*`), `credentials:
+  "include"`, CORS con lista exacta, `X-Forwarded-For` solo desde proxies de
+  confianza y verificación en navegador de la cookie HttpOnly.
+- **E3** reservas atómicas de cuota en SQLite (reservar/confirmar/liberar), rate
+  limit por IP atómico, expiración de reservas y concurrencia entre dos stores.
+- **E4** `extra="forbid"`, límites de tamaño de respuesta y de imagen,
+  concurrencia global, `/api/ready` y redacción de `/api/config` en demo.
+- **E5** separación real `LocalStudio` / `DemoStudio` con `usePixelForge`,
+  `GenerationForm` y `EditorPanel` compartidos; pruebas de render SSR.
+- **E6** documentación y verificación: **206 pruebas backend, 18 frontend**,
+  `typecheck` y `build` correctos, comprobación real de cookie tras proxy.

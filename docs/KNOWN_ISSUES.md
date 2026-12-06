@@ -32,12 +32,21 @@
 - **Anthropic sin modo JSON nativo**; validación estricta + reintento correctivo; malformada puede rechazarse.
 - **SQLite demo single-process.** No multi-réplica; para escalar, base compartida (no incluido).
 - La demo sin cuentas no es autenticación: borrar cookie + cambiar IP = nuevo visitante.
-- `DEMO_API_KEY` también es sal para firmar cookie y hashear IP; rotarla invalida cookies.
+- Rotar `DEMO_COOKIE_SECRET` invalida las cookies existentes; rotar `DEMO_IP_SALT`
+  cambia los hashes de IP (puede reiniciar el contador de rate limit por IP).
+  Ninguno se deriva ya de `DEMO_API_KEY`.
 - Cuota del proveedor separada; `provider_available` por cooldown; sin reintento infinito.
 - `DRAWING_JSON_SCHEMA` + `SYSTEM_PROMPT` fuentes separadas; sincronizar con los 11 comandos;
   `PATCH_JSON_SCHEMA`/`PATCH_SYSTEM_PROMPT` con `PatchPayload`; `Palette` 1..16 `#RRGGBB`.
 - Paquete `app.gemini.*` (prompts/schema) compartido por proveedores; no renombrar en 0.4.
 - Payload cliente `/api/modify.drawing` **no** se normaliza (estricto `width`/`height`, sin `size`).
+- Con SQLite, las reservas atómicas coordinan dos procesos que comparten el
+  archivo, pero el almacenamiento sigue siendo local: sin volumen persistente o
+  con varias réplicas en discos distintos, las cuotas divergen. No se migra a
+  PostgreSQL sin evidencia de despliegue multi-réplica.
+- El proxy de mismo origen beneficia la cookie, pero el límite por IP ve al
+  proxy salvo que se configure `DEMO_TRUSTED_PROXY_IPS` con su IP exacta.
+- `GET /api/ready` comprueba secretos y acceso a SQLite; no sustituye monitorización.
 - Warnings no bloqueantes: `google-genai` `DeprecationWarning`, Starlette `httpx2` en `TestClient`.
 - `npm`/`pip` no fijados a un solo gestor extra; requisitos base Python 3.10+/Node 18+.
 

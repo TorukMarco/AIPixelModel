@@ -9,7 +9,7 @@ navegador (Next.js / React / TypeScript)
    │  POST /api/modify   { prompt, drawing, image_base64, manual_edits, api_key? }
    ▼
 FastAPI  (app/main.py, app/api)
-   │  demo: cookie anónima → SQLite → límite IP → lock por visitante
+   │  demo: cookie firmada → reserva SQLite → límite IP atómico → cap concurrent
    │  DrawingGenerator (inyectado según AI_PROVIDER o DEMO_PROVIDER)
    ▼
 Proveedores (app/providers)
@@ -81,21 +81,26 @@ PNG desde el canvas editado (descarga)
 
 ## Flujo de la demo pública
 
-1. `GET /api/config` informa del modo, proveedor, modelo, si hay clave de
-   servidor y (si ya existe cookie) los usos restantes. Nunca devuelve secretos.
+1. `GET /api/config` informa del modo, usos restantes y disponibilidad. En demo
+   **redacta** proveedor, modelo y mensajes internos; nunca devuelve secretos.
 2. `demo_visitor` crea una cookie `pf_visitor` con un ID aleatorio firmado
-   (HMAC derivado de `DEMO_API_KEY`), HttpOnly y SameSite. El middleware la
+   (HMAC con `DEMO_COOKIE_SECRET`, independiente de la clave API), HttpOnly y SameSite. El middleware la
    conserva también en respuestas de error, para que un primer fallo no cambie
    de visitante. La IP se guarda solo como hash con sal del servidor.
-3. Antes de llamar al proveedor se aplica el límite de frecuencia por IP.
-4. Un `threading.Lock` por visitante envuelve la comprobación de usos, la
-   generación y el descuento. Solo se descuenta un uso si la generación y el
-   render terminan correctamente; las modificaciones con IA también consumen.
-5. Los errores 402 y 403 con marcador de límite de gasto y el 429 se registran
+3. `DEMO_COOKIE_SECRET` y `DEMO_IP_SALT` se validan al iniciar: si faltan, son
+   cortos o iguales a la clave, la demo falla cerrada y no emite cookies.
+4. Antes de llamar al proveedor se aplica, en una sola transacción, el límite de
+   frecuencia por IP (hash HMAC). `DEMO_TRUSTED_PROXY_IPS` controla si se acepta
+   `X-Forwarded-For`.
+5. `reserve()` inserta atómicamente una reserva; un `Lock` por visitante y un
+   semáforo global ordenan las llamadas locales. `confirm()` descuenta solo si
+   la generación y el render terminan bien; `release()` devuelve la reserva si
+   falla o caduca. Las modificaciones con IA consumen igual.
+6. Los errores 402 y 403 con marcador de límite de gasto y el 429 se registran
    en `provider_failures` y se devuelven como `provider_quota_exhausted`, sin
    descontar usos. El estado se consulta en `GET /api/config`.
-6. Al agotarse los 10 usos se responde `demo_limit_reached` (429). El visitante
-   no puede enviar su propia clave para saltarse el límite: se ignora.
+7. Al agotarse los 10 usos se responde `demo_limit_reached` (429). El visitante
+   no puede enviar su propia clave, proveedor o modelo: se ignoran o rechazan.
 
 ## Estado editable
 
@@ -147,8 +152,14 @@ comandos inválidos dan 422 y un fallo de renderizado, 500.
 | `DEMO_GUEST_LIMIT` | backend | `10` |
 | `DEMO_IP_RATE_LIMIT` / `DEMO_IP_WINDOW_SECONDS` | backend | `30` / `60` |
 | `DEMO_PROVIDER_COOLDOWN_SECONDS` | backend | `300` |
-| `DEMO_COOKIE_SECURE` | backend | `false` (poner `true` en HTTPS) |
-| `NEXT_PUBLIC_API_URL` | frontend | `http://localhost:8000` |
+| `DEMO_COOKIE_SECURE` / `DEMO_COOKIE_SAMESITE` | backend | `false` / `lax` |
+| `DEMO_COOKIE_SECRET` / `DEMO_IP_SALT` | backend | sin valor; obligatorios en demo, 32+ chars, distintos |
+| `DEMO_MAX_CONCURRENT_GENERATIONS` | backend | `4` |
+| `DEMO_TRUSTED_PROXY_IPS` | backend | vacío (ignorar `X-Forwarded-For`) |
+| `CORS_ALLOW_CREDENTIALS` | backend | `false` (solo con orígenes exactos) |
+| `MAX_PROVIDER_RESPONSE_BYTES` / `MAX_IMAGE_BASE64_CHARS` | backend | `2097152` |
+| `BACKEND_URL` | frontend | `http://127.0.0.1:8000` (rewrite `/api/*`) |
+| `NEXT_PUBLIC_API_URL` | frontend | vacío (mismo origen; opción avanzada) |
 
 Todas las configuraciones viven en `backend/app/core/config.py`. Hay que
 reiniciar el backend al cambiarlas. Comprueba siempre que el modelo elegido está
@@ -161,12 +172,14 @@ disponible para tu clave (ver README).
 - `extra="forbid"` y `strict=True` en los modelos Pydantic; unión discriminada por `type`.
 - Límites absolutos de coordenadas (0–63) y comprobación adicional contra el
   lienzo elegido.
-- CORS configurable; por defecto restringido al frontend local y sin credenciales.
+- API de mismo origen por defecto (rewrite de Next.js); la cookie no depende de CORS.
+  CORS configurable con lista exacta; credenciales solo si se activan explícitamente y nunca con `*`.
 - Claves solo en variables de entorno del servidor: nunca en SQLite, logs,
   respuestas HTTP ni repositorio. `.env` está excluido de Git.
 - La base de datos de la demo guarda solo IDs aleatorios, contadores, hashes de
   IP y fallos del proveedor; jamás claves, prompts ni imágenes.
-- Cookie de visitante firmada, HttpOnly y optionalmente `Secure`.
+- Cookie de visitante firmada con secreto exclusivo, HttpOnly y opcionalmente `Secure`;
+  la IP se hashea con otro secreto independiente. Sin secretos válidos, la demo no arranca.
 - La validación fallida nunca produce una imagen parcial: se renderiza solo
   después de que todo el `Drawing` sea válido.
 - La demo pública incorpora identificador anónimo, límite de 10 usos, límite por

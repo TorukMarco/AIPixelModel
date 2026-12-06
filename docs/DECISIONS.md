@@ -85,3 +85,34 @@ de modo que 16 peticiones simultáneas no pueden superar 10 usos. La IP se
 guarda solo como hash y los límites por IP se aplican antes de llamar al
 proveedor. Las modificaciones con IA también consumen un uso porque efectúan
 una llamada de pago al proveedor.
+
+## D15. Secretos de demostración independientes (0.5)
+
+`DEMO_COOKIE_SECRET` firma la cookie y `DEMO_IP_SALT` hashea la IP; ninguno se
+deriva de `DEMO_API_KEY` ni tiene fallback. En modo demo, longitud < 32, valores
+de ejemplo o igualdad con la clave hacen que la demo falle cerrada: no se
+emiten cookies predecibles y `/api/config` informa `demo_available: false`.
+
+## D16. API de mismo origen mediante rewrite de Next.js (0.5)
+
+El navegador solo llama a `/api/*` en el origen del frontend; `next.config.ts`
+redirige a `BACKEND_URL`. Así la cookie HttpOnly funciona sin `credentials`
+cruzadas ni CORS permisivo. Se mantiene la opción de dos orígenes con CORS
+exacto + credenciales, y `X-Forwarded-For` solo se acepta desde
+`DEMO_TRUSTED_PROXY_IPS`.
+
+## D17. Reservas de cuota en base de datos (0.5)
+
+La comprobación y el descuento ya no son dos operaciones separadas protegidas
+por un lock de proceso: `reserve()` inserta una reserva con `BEGIN IMMEDIATE`,
+`confirm()` la convierte en uso y `release()` la libera si falla la generación.
+Las reservas caducan solas. Dos stores que comparten archivo no pueden superar
+el límite, incluso sin compartir locks en memoria. El rate limit por IP también
+es una única transacción.
+
+## D18. Dos interfaces, un motor (0.5)
+
+`PixelForgeApp` elige `LocalStudio` o `DemoStudio` según `/api/config`. Ambos
+comparten `usePixelForge`, `GenerationForm`, `EditorPanel`, `PixelCanvas` y
+`EditorToolbar`. La separación es de presentación: no hay backend, render ni
+contratos duplicados.

@@ -13,7 +13,7 @@ edits that **preserve manual work**, and download the transparent PNG.
 > image-generation model IDs** so they are never presented as pixel-art generators.
 
 - **Repository:** https://github.com/TorukMarco/AIPixelModel (project renamed **Pixel Forge AI**; formerly AIPixelModel)
-- **Status:** **0.4** candidate for publication. See [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/DECISIONS.md`](docs/DECISIONS.md), [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md).
+- **Status:** **beta-private preparation** (working tree under review; **no commit, push or deployment** from this phase). See [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/DECISIONS.md`](docs/DECISIONS.md), [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md).
 
 ---
 
@@ -49,8 +49,22 @@ marked as validated without human visual review.*
 - **Multi-provider:** Gemini, OpenAI-compatible (OpenAI, OpenRouter, Groq…), Anthropic; independent credentials per provider.
 - **Robustness (0.4):** strict validation before rendering; **one bounded corrective retry** for invalid JSON/commands; limited retry for transport/5xx; controlled **429** handling respecting `Retry-After`; **no** retry on auth/quota/model/config errors; quota counted once. See [`app/providers/retry.py`](backend/app/providers/retry.py).
 - **Capability validation:** rejects image models; requires text output + `chat/completions`; uses live catalog when available; accepts `openrouter/free` and `*:free`; offline curated fallback. See [`backend/app/providers/capabilities.py`](backend/app/providers/capabilities.py).
-- **Demo:** 10 successful generations per anonymous visitor; signed HttpOnly cookie; per-IP rate limit; separate provider-quota tracking; SQLite; concurrency-safe; `GET /api/config` exposes no secrets.
+- **Demo:** 10 successful generations per anonymous visitor; signed HttpOnly cookie with an **independent** secret; atomic DB quota reservations; atomic per-IP rate limit; separate provider-quota tracking; SQLite; `GET /api/config` redacts internals in demo mode.
 - Clear errors (Spanish messages); **API keys are never logged, persisted, sent to the frontend, or committed**.
+
+## Local Studio vs Demo Studio
+
+`PixelForgeApp` loads `GET /api/config` once and renders one of two interfaces:
+
+- **Local Studio:** full experience, API key field (key stays in tab memory only),
+  provider configuration via environment, complete manual editor and AI patches.
+- **Demo Studio:** public experience, **no key field and no technical settings**.
+  It shows the remaining free uses, generates, edits manually, applies AI patches
+  and exports PNG. The server key is never sent to the browser.
+
+Both use the same `usePixelForge` engine, `GenerationForm`, `EditorPanel`,
+`PixelCanvas` and `EditorToolbar`; only the surrounding interface differs.
+No rendering or generation logic is duplicated.
 
 ## Technologies
 
@@ -66,12 +80,16 @@ marked as validated without human visual review.*
 
 ```text
 browser (Next.js / React / TypeScript)
-   │  GET  /api/config            → mode, provider, model, remaining (no secrets)
+   │  Local Studio | Demo Studio  → shared usePixelForge + PixelCanvas + EditorToolbar
+   │  GET  /api/config            → mode + quota only (demo) / provider info (local)
    │  POST /api/generate          → { prompt, size, api_key? }
    │  POST /api/modify            → { prompt, drawing, image_base64, manual_edits, api_key?, size? }
    ▼
+Next.js rewrite /api/* → backend (same origin; HttpOnly cookie works without CORS)
+   ▼
 FastAPI (app/main.py, app/api)
-   │  Demo: signed anonymous cookie + SQLite + IP rate limit + per-visitor lock + provider-quota tracking
+   │  Demo: signed cookie (DEMO_COOKIE_SECRET) + atomic SQLite reservations
+   │  + atomic IP rate limit + global concurrency cap + provider-quota tracking
    │  Credentials: server env or per-request key (local only); never echoed
    ▼
 Providers (app/providers)            ← only place with provider-specific logic
@@ -149,7 +167,13 @@ See [`backend/.env.example`](backend/.env.example) for the authoritative list. K
 | `DEMO_GUEST_LIMIT` | Free generations per visitor (default 10) |
 | `DEMO_IP_RATE_LIMIT` / `DEMO_IP_WINDOW_SECONDS` | Per-IP rate limit (hashed IP; no cleartext) |
 | `DEMO_PROVIDER_COOLDOWN_SECONDS` | Provider-quota cooldown |
-| `DEMO_COOKIE_SECURE` | `Secure` cookie for HTTPS demo |
+| `DEMO_COOKIE_SECRET` / `DEMO_IP_SALT` | Independent 32+ char secrets; mandatory in demo mode, no fallback |
+| `DEMO_COOKIE_SECURE` / `DEMO_COOKIE_SAMESITE` | `Secure` and `SameSite` for the visitor cookie |
+| `DEMO_MAX_CONCURRENT_GENERATIONS` | Cap on simultaneous paid provider calls (default 4) |
+| `DEMO_TRUSTED_PROXY_IPS` | Exact proxy IPs allowed to set `X-Forwarded-For`; empty = ignore it |
+| `CORS_ALLOW_CREDENTIALS` / `CORS_ORIGINS` | Cross-origin mode only; never combine credentials with `*` |
+| `MAX_PROVIDER_RESPONSE_BYTES` / `MAX_IMAGE_BASE64_CHARS` | Response and upload bounds |
+| `BACKEND_URL` (frontend) | Backend target for the Next.js `/api/*` rewrite |
 
 ## Local installation
 
@@ -185,12 +209,18 @@ cd frontend
 npm run dev
 ```
 
-Open **http://localhost:3000**. Check `curl http://127.0.0.1:8000/api/health` → `{"status":"ok"}`.
+Open **http://localhost:3000**. The browser calls `/api/*` on that same origin;
+`next.config.ts` proxies those requests to `BACKEND_URL` (default
+`http://127.0.0.1:8000`). Check `curl http://127.0.0.1:8000/api/health` →
+`{"status":"ok"}` and `curl http://127.0.0.1:8000/api/ready` →
+`{"status":"ready"}`. A remote backend via `NEXT_PUBLIC_API_URL` is possible but
+then the backend needs exact-origin CORS with credentials.
 
 ## API
 
 - `GET /api/health` → `{"status":"ok"}`
-- `GET /api/config` → mode, provider, model, `model_available`, `server_key_configured`, `demo_available`, `guest_limit`, `remaining`, `provider_available`. **No secrets.**
+- `GET /api/ready` → `{"status":"ready"}` or `{"status":"unavailable"}` (demo secrets/storage check).
+- `GET /api/config` → in demo: mode, `guest_limit`, `remaining`, `demo_available`, `provider_available` and boolean `server_key_configured`; provider/model are redacted. In local: provider/model availability for the developer. **No secrets or internal URLs.**
 - `POST /api/generate` `{prompt, size?, api_key?}` → `{width, height, background, palette, art_direction, commands, image_base64, mime_type, filename, remaining?, demo_mode?}`
 - `POST /api/modify` `{prompt, drawing, image_base64, manual_edits, size?, api_key?}` → `{width, height, applied_commands, image_base64, mime_type, filename, remaining?, demo_mode?}`
   - `drawing` is **strict**: `width` + `height` (not `size`), `background`, `palette`, `art_direction`, `commands`. Patch response is strict `{"commands": [...]}`.
@@ -207,7 +237,7 @@ npm run typecheck
 npm run build
 ```
 
-Current status (this repo, verified): **backend ~195 passed; frontend 15 passed; typecheck + production build OK; real-provider E2E previously verified; no test consumes real quota.** Non-blocking warnings documented. See [`docs/TESTING.md`](docs/TESTING.md).
+Current status (this repo, verified in this working tree): **backend 206 passed; frontend 18 passed; typecheck + production build OK; browser check of same-origin cookie OK; no test consumes real quota.** Non-blocking warnings documented. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Visual / artistic quality evaluation
 
@@ -229,15 +259,52 @@ DEMO_API_KEY=server-private-provider-key
 DEMO_PROVIDER=openai-compatible
 DEMO_MODEL=exact-text-model-id
 DEMO_BASE_URL=https://openrouter.ai/api/v1
-DEMO_DB_PATH=demo.sqlite3
-CORS_ORIGINS=https://your-public-domain
+DEMO_DB_PATH=/persistent-volume/demo.sqlite3
+DEMO_COOKIE_SECRET=<random-32+-chars>
+DEMO_IP_SALT=<different-random-32+-chars>
 DEMO_COOKIE_SECURE=true
+DEMO_COOKIE_SAMESITE=lax
+DEMO_MAX_CONCURRENT_GENERATIONS=4
+DEMO_TRUSTED_PROXY_IPS=127.0.0.1
 ```
 
-- `DEMO_API_KEY` is the only key needed; if missing, `/api/config` reports demo unavailable; no use consumed. Visitor `api_key` is ignored in demo.
-- **10 successful generations per anonymous visitor**; one use per completed generate/modify; failures don't consume; per-visitor lock prevents concurrency bypass; per-IP hash limit; provider quota tracked separately (`provider_quota_exhausted`, no visitor use).
-- Signed HMAC HttpOnly SameSite `pf_visitor` cookie; you can't pick/modify your id.
-- SQLite auto-created, not versioned. Use a persistent volume; **single-process only**.
+- With `DEMO_MODE=true`, missing/short/reused secrets make the demo **fail closed**:
+  `/api/config` reports it unavailable, generation returns `demo_misconfigured`,
+  and no guessable cookie is issued. `DEMO_COOKIE_SECRET` and `DEMO_IP_SALT` are
+  generated independently (`openssl rand -hex 32`) and are never derived from
+  `DEMO_API_KEY`.
+- The public frontend talks to `/api/*` on its own origin through the Next.js
+  rewrite, so the HttpOnly cookie works without exposing the backend or enabling
+  cross-origin credentials. Only use `NEXT_PUBLIC_API_URL` + exact-origin CORS if
+  you deliberately split the domains; never combine credentials with `*`.
+- **10 successful generations per anonymous visitor.** Each request atomically
+  reserves a use in SQLite before contacting the provider, confirms it only on
+  success and releases it on failure/expiration; retries inside one call do not
+  double-charge. Repeated/malformed requests are stopped by an atomic per-IP
+  hash limit and a global concurrency cap. Provider quota is tracked separately
+  (`provider_quota_exhausted`, no visitor use).
+- Visitor `api_key`, `provider` and `model` fields are ignored/rejected; the
+  server configuration cannot be changed from the browser.
+- SQLite auto-created, not versioned. Requires a **persistent volume** and a
+  **single backend process**; see "Deployment preparation".
+
+## Deployment preparation (private beta, not deployed here)
+
+1. Run one backend process with a persistent volume mounted at `DEMO_DB_PATH`.
+   If the host cannot keep SQLite files, use a shared database (not included).
+2. Inject `DEMO_API_KEY`, `DEMO_COOKIE_SECRET`, `DEMO_IP_SALT` as platform
+   secrets. Do not put them in the repository or a Docker image.
+3. Serve Next.js and proxy `/api/*` to the backend (`BACKEND_URL`), or use exact
+   CORS origins with credentials. Terminate HTTPS and set
+   `DEMO_COOKIE_SECURE=true`.
+4. If the backend sits behind a reverse proxy, list the proxy IP in
+   `DEMO_TRUSTED_PROXY_IPS` so `X-Forwarded-For` is honoured for IP limits;
+   leave it empty otherwise.
+5. Check `GET /api/health` and `GET /api/ready` before enabling traffic. Rollback:
+   stop the new release and restart the previous image **with the same volume**
+   so visitor quotas are preserved; do not delete the SQLite file.
+
+Nothing in this phase creates accounts, deployments or external services.
 
 ## Known limitations
 
@@ -260,9 +327,10 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md). **0.4** = robustness, capability valid
 
 - Keys only in server env or (local) in-memory UI field; **never** logged, persisted, sent to frontend, or committed.
 - `backend/.env` git-ignored; `.env.example` has no secrets.
-- `GET /api/config` only reports `server_key_configured: true/false`.
-- In demo, visitor `api_key` is ignored; server uses `DEMO_API_KEY`.
-- Demo SQLite stores no keys/prompts; IPs hashed; cookie signed.
+- `GET /api/config` reports only `server_key_configured: true/false` and redacts demo internals.
+- In demo, visitor `api_key`, `provider` and `model` cannot alter server credentials.
+- Cookie signature uses `DEMO_COOKIE_SECRET`; IP hashing uses a different `DEMO_IP_SALT`; both fail closed.
+- Demo SQLite stores no keys/prompts; IPs are HMAC hashes; quota uses DB reservations.
 
 ## Troubleshooting
 
@@ -276,6 +344,9 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md). **0.4** = robustness, capability valid
 | `quota_exceeded` / `provider_quota_exhausted` | provider limit/credits | wait; add credits; change model; (demo: no use consumed) |
 | `demo_limit_reached` | 10 used | use local with own key |
 | `rate_limited` | per-IP | wait |
+| `demo_misconfigured` | missing/short cookie secret or IP salt | generate two different 32+ char secrets; restart |
+| `reservation_expired` | generation took too long or was retried after expiry | retry; reserve TTL is server-side |
+| cookie lost between pages | frontend/backend split without CORS credentials | use the same-origin `/api/*` rewrite, or configure exact CORS + credentials |
 | `invalid_commands` | model broke strict contract | bounded corrective retry already applied; retry or use a stronger structured-output model |
 
 ---
