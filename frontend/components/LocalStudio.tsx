@@ -47,9 +47,10 @@ export default function LocalStudio({
               {notice}
             </p>
           )}
+
+          <GenerationForm controller={controller} loading={loading} />
         </div>
 
-        <GenerationForm controller={controller} loading={loading} />
         <EditorPanel controller={controller} />
       </section>
     </main>
