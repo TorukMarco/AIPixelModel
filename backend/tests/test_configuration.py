@@ -12,6 +12,7 @@ from app.core.errors import (
     MissingApiKeyError,
     ModelUnavailableError,
     ProviderQuotaError,
+    QuotaExceededError,
 )
 from app.providers import capabilities, credentials
 from app.providers.errors import map_http_error
@@ -213,3 +214,33 @@ def test_provider_billing_errors_are_separate_from_visitor_quota(status: int) ->
     error = map_http_error(status, '{"error":{"metadata":{"limit_source":"openrouter_credits"}}}')
     assert isinstance(error, ProviderQuotaError)
     assert "No se ha consumido" in error.message
+
+
+def test_429_rate_limit_shows_reset_without_leaking_key() -> None:
+    headers = {
+        "x-ratelimit-limit": "20",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": "43",
+        "Retry-After": "43",
+    }
+    error = map_http_error(
+        429,
+        '{"error":{"metadata":{"limit_source":"openrouter_rate_limit"}}}',
+        headers,
+    )
+    assert isinstance(error, QuotaExceededError)
+    assert "rate_limit" in error.message
+    assert "43" in error.message
+    assert "coste sea cero" in error.message
+    assert SECRET not in error.message
+
+
+def test_429_credit_exhaustion_is_not_confused_with_free_rate_limit() -> None:
+    error = map_http_error(
+        429,
+        '{"error":{"metadata":{"limit_source":"openrouter_credits"}}}',
+        None,
+    )
+    assert isinstance(error, QuotaExceededError)
+    assert "créditos" in error.message
+    assert "facturación" in error.message

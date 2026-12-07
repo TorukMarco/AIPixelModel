@@ -10,6 +10,7 @@ import pytest
 
 from app.commands.models import Drawing
 from app.commands.validator import validate_drawing
+from app.gemini.prompts import build_system_prompt
 from app.core.errors import (
     CommandValidationError,
     ConfigurationError,
@@ -61,7 +62,10 @@ def test_openai_compatible_success_and_request_shape() -> None:
     assert body["model"] == "test-model"  # type: ignore[index]
     assert body["response_format"] == {"type": "json_object"}  # type: ignore[index]
     assert body["max_tokens"] == 8192  # type: ignore[index]
+    assert body["temperature"] == 1.0  # type: ignore[index]
     assert body["messages"][0]["role"] == "system"  # type: ignore[index]
+    assert body["messages"][0]["content"] == build_system_prompt(None)  # type: ignore[index]
+    assert body["messages"][1] == {"role": "user", "content": "un gato"}  # type: ignore[index]
 
 
 def test_openai_compatible_accepts_json_fence() -> None:
