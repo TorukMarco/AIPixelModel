@@ -1,4 +1,8 @@
-# Arquitectura de AIPixelModel
+# Arquitectura de AIPixelModel (Pixel Forge AI)
+
+> Versión de referencia: **0.2** — commit `dc02f6e9548d4b79604c0b4cf61d03e22eac0d19`
+> (tag `v0.2.0`). Este documento describe la arquitectura de esa versión; no
+> incorpora cambios de 0.3/0.4/0.5.
 
 ## Capas
 

@@ -26,7 +26,9 @@ npm run build
 
 `backend/tests/test_commands.py`
 
-- Los seis comandos (`pixel`, `line`, `rect`, `circle`, `polygon`, `fill`) se validan correctamente.
+- Los once comandos (`pixel`, `line`, `rect`, `rect_outline`, `circle`,
+  `ellipse`, `ellipse_outline`, `polygon`, `polygon_outline`, `cluster`,
+  `fill`) se validan correctamente.
 - Resoluciones permitidas 16, 32 y 64.
 - Rechazo de colores inválidos y de tipos incorrectos (float, bool, string).
 - Rechazo de comandos desconocidos, campos extra y estructuras malformadas.
@@ -87,4 +89,10 @@ demostración ni resultados de ejemplo en la interfaz.
 cuentagotas, deshacer/rehacer, coordenadas fuera de límites y conservación del
 registro de ediciones manuales tras un patch de IA.
 
-Resultado actual: **122 pruebas backend + 6 pruebas frontend pasan**.
+Resultado verificado el **2026-12-09** sobre `recovery/0.2`
+(commit `dc02f6e`): **122 pruebas backend + 6 pruebas frontend pasan**;
+`npm run typecheck` sin errores. El build de producción (`npm run build`) se
+verificó correctamente el 2026-12-07 tras la recuperación de la rama.
+
+Recuerda: estas pruebas usan un proveedor simulado y **no validan la calidad
+artística** (ver `docs/ART_EVALUATION.md`).

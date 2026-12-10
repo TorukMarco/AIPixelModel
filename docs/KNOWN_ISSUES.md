@@ -1,4 +1,14 @@
-# Problemas conocidos y riesgos — inicio de 0.2
+# Problemas conocidos y riesgos — 0.2
+
+## Estado del repositorio (2026-12-09)
+
+- La rama de trabajo es `recovery/0.2` (commit `dc02f6e`, árbol limpio).
+- Existe trabajo posterior vivo en otras ramas que **no debe mezclarse** sin
+  autorización: `master` = `204bd96` (0.5, 9 commits sin subir a
+  `origin/master`), `recovery/0.4-stable` / `v0.4-finalizacion` = `e1c7f93`
+  (0.4), y los respaldos `backup/beta-2026-12-07`,
+  `backup/pre-0.2-recovery-2026-12-07` más el stash
+  `backup-beta-before-0.4-recovery`. No eliminar ni reescribir ninguno.
 
 ## Heredados del MVP
 

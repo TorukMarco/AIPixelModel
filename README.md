@@ -2,6 +2,11 @@
 
 Repositorio: **https://github.com/TorukMarco/AIPixelModel**
 
+> **Agentes (Google Antigravity y otros):** el contexto permanente está en
+> [`AGENTS.md`](AGENTS.md) y las reglas modulares en
+> [`.agents/rules/`](.agents/rules/). La documentación técnica está en
+> [`docs/`](docs/). Lee `AGENTS.md` antes de modificar cualquier archivo.
+
 Aplicación web local que convierte una descripción en texto en **pixel art real**:
 un modelo de IA generativa devuelve comandos de dibujo estructurados, el backend
 los valida y Pillow renderiza un PNG RGBA de 16 × 16, 32 × 32 o 64 × 64 píxeles.

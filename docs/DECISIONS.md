@@ -38,3 +38,22 @@ La clave sigue viajando solo en la petición, se borra del campo al enviar y no 
 ## D9. Pruebas sin cuota
 
 Todas las pruebas automáticas usan generadores simulados y transportes HTTP simulados. La evaluación artística real queda condicionada a una clave proporcionada por el usuario fuera del repositorio.
+
+## D10. Recuperación de la 0.2 como base (2026-12)
+
+Se recupera la versión 0.2 como base de desarrollo nuevo en la rama local
+`recovery/0.2`, partiendo exactamente del commit de cierre
+`dc02f6e9548d4b79604c0b4cf61d03e22eac0d19` (tag `v0.2.0`). `master` (0.5) y
+los respaldos permanecen intactos y no se les incorpora trabajo; no se
+hacía push. Los cambios de 0.3/0.4/0.5 no se incorporan sin autorización
+explícita. Prioridad: estabilizar la experiencia de 0.2 antes de añadir
+funcionalidades.
+
+## D11. Documentación y reglas para Antigravity (2026-12)
+
+`AGENTS.md` en la raíz es el contexto permanente de los agentes (sin
+frontmatter, siempre activo). Las reglas modulares viven en
+`.agents/rules/*.md` con frontmatter YAML (`trigger` + `description`),
+formato descubierto automáticamente por Google Antigravity. La documentación
+de `docs/` sigue siendo la fuente de verdad técnica; `AGENTS.md` no duplica
+los detalles, solo contexto y restricciones.

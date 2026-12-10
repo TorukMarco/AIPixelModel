@@ -7,6 +7,11 @@ Las pruebas visuales se realizaron con un proveedor **simulado local** que gener
 comandos deterministas (árbol con tronco, copa, capa de luz y cluster de brillo).
 Eso valida el pipeline, **no demuestra que la calidad artística del modelo haya mejorado**.
 
+Actualización 2026-12-09: la verificación **técnica** de la base recuperada
+(`recovery/0.2`, commit `dc02f6e`) se repitió con éxito — 122 pruebas backend +
+6 frontend, typecheck y build correctos (detalles en `docs/TESTING.md`). La
+evaluación artística de abajo sigue **pendiente**: no ha cambiado su estado.
+
 ## Instrucciones de referencia
 
 1. Árbol antiguo de fantasía.
