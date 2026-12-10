@@ -30,27 +30,39 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   fallback local multi-patrón en `/api/generate` y modo local sin API key con
   `fallback: "local"` (sin `fallback` la clave sigue obligatoria).
   16 pruebas nuevas.
-- **FASE 5 (UX + evaluación): completada, SIN commitear** (pendiente de
-  autorización): paneles `LibraryPanel` y `LearningPanel` en el frontend
-  (buscar/previsualizar/guardar/borrar/aceptar/rechazar patrones, componer
-  desde texto, verificar clave, extraer, historial filtrable, reimportar),
-  lógica pura en `frontend/lib/library.ts` + 11 pruebas Vitest, y script
+- **FASE 5 (UX + evaluación): completada y commiteada** en `3265dbb`: paneles
+  `LibraryPanel` y `LearningPanel` en el frontend (buscar/previsualizar/
+  guardar/borrar/aceptar/rechazar patrones, componer desde texto, verificar
+  clave, extraer, historial filtrable, reimportar), lógica pura en
+  `frontend/lib/library.ts` + 11 pruebas Vitest, y script
   `backend/scripts/eval_quality.py` (FASE 5b, requiere `--confirm`, sin
   ejecución en pruebas) documentado en `docs/ART_EVALUATION.md`.
+- **Prueba manual en navegador: completada** (2026-12-10) sobre backend 8000 +
+  frontend 3000: búsqueda, filtros, componer desde texto → canvas 32×32,
+  guardar/borrar/aceptar/rechazar, extraer y reimportar, todo verificado de
+  extremo a extremo. Bug real encontrado y corregido en `e5e0af7`: los
+  mensajes de éxito se borraban porque `refresh()` hacía `setMessage(null)`
+  después de cada handler (arreglado en ambos paneles, orden refresh →
+  mensaje). Verificado: mensaje persiste tras la acción.
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
-  `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb`).
-- Estado verificado 2026-12-10: backend **231 passed**, frontend **22
-  passed**, typecheck y build **exit 0**.
-- **Las cinco fases del prompt maestro están completas.** Siguiente paso
-  cuando el usuario lo indique: commit de la FASE 5, pruebas manuales en el
-  navegador (instrucciones en el informe de entrega) y, si se autoriza, la
-  evaluación artística real con `backend/scripts/eval_quality.py`.
-- **Pendiente de autorización:** commit de la FASE 5 (y cualquier push).
-- **Pendiente desde 0.2:** evaluación artística con proveedor real
-  (`docs/ART_EVALUATION.md`).
+  `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb` →
+  `3265dbb` → `e5e0af7`).
+- **Todo commiteado y pushado** a `origin/feature/pattern-engine`
+  (`e5e0af7` es el HEAD remoto). No se ha hecho ningún merge.
+- Estado verificado 2026-12-10 (tras el fix): backend **231 passed**,
+  frontend **22 passed**, typecheck y build **exit 0**.
+- **Las cinco fases del prompt maestro están completas y en el remoto.**
+  Siguiente paso cuando el usuario lo indique: evaluación artística real con
+  `backend/scripts/eval_quality.py` (gasta cuota, requiere clave nueva) o
+  merge, que sigue **pendiente de autorización explícita**.
+- **Dato local sin trackear:** `backend/data/` (patrones y log de aprendizaje
+  creados durante la prueba manual) no está en `.gitignore` y no entró en
+  ningún commit; decisión del usuario pendiente (ignorarlo / borrarlo).
+- **Pendiente de autorización:** cualquier merge (`master`/`recovery/0.2`) y
+  el push de `recovery/0.2`, que sigue en `a6f9cad`.
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 
