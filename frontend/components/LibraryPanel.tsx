@@ -89,7 +89,6 @@ export default function LibraryPanel({
         if (png !== null) map[id] = png;
       }
       setPreviews(map);
-      setMessage(null);
     } catch (caught) {
       setMessage(
         caught instanceof PixelForgeApiError || caught instanceof Error
@@ -166,8 +165,8 @@ export default function LibraryPanel({
       });
       setNewId("");
       setNewTags("");
-      setMessage(`Patrón "${id}" guardado en la biblioteca.`);
       await refresh();
+      setMessage(`Patrón "${id}" guardado en la biblioteca.`);
     } catch (caught) {
       setMessage(
         caught instanceof PixelForgeApiError || caught instanceof Error
@@ -183,13 +182,13 @@ export default function LibraryPanel({
     setMessage(null);
     try {
       await ratePattern(pattern.id, status);
+      await refresh();
       setMessage(
         `Patrón "${pattern.id}" ${describeEventStatus(status).toLowerCase()}.` +
           (status === "rejected"
             ? " Su copia se conserva en el historial y se puede reimportar."
             : ""),
       );
-      await refresh();
     } catch (caught) {
       setMessage(
         caught instanceof PixelForgeApiError || caught instanceof Error
@@ -203,8 +202,8 @@ export default function LibraryPanel({
     setMessage(null);
     try {
       await deletePattern(pattern.id);
-      setMessage(`Patrón "${pattern.id}" eliminado.`);
       await refresh();
+      setMessage(`Patrón "${pattern.id}" eliminado.`);
     } catch (caught) {
       setMessage(
         caught instanceof PixelForgeApiError || caught instanceof Error

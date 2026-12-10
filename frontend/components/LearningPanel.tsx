@@ -61,7 +61,6 @@ export default function LearningPanel({
     try {
       const list = await listLearningEvents({ source, status, limit: 50 });
       setEvents(list);
-      setMessage(null);
     } catch (caught) {
       setMessage(
         caught instanceof PixelForgeApiError || caught instanceof Error
@@ -111,11 +110,11 @@ export default function LearningPanel({
       });
       setExtractId("");
       setExtractTags("");
+      onLibraryChanged();
+      await refresh();
       setMessage(
         `Patrón "${id}" extraído con estado pendiente. Valídalo desde la biblioteca.`,
       );
-      onLibraryChanged();
-      await refresh();
     } catch (caught) {
       setMessage(
         caught instanceof PixelForgeApiError || caught instanceof Error
