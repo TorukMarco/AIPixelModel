@@ -195,6 +195,86 @@ def instantiate_centered(pattern: Pattern, target_resolution: int) -> Drawing:
     )
 
 
+def pack_patterns(patterns: Sequence[Pattern], target_resolution: int) -> Drawing:
+    """Stamp patterns left-to-right, top-to-bottom with 1px gaps.
+
+    Deterministic packing: unsupported patterns (wrong resolution), patterns
+    that do not fit the canvas, patterns whose scaled fragment is illegal, or
+    patterns that would push the palette past 16 colors are skipped. At least
+    one pattern must be placed or CompositionError is raised.
+    """
+    if not patterns:
+        raise CompositionError("No hay patrones que componer.")
+
+    placed_commands: list[dict[str, Any]] = []
+    placed_patterns: list[Pattern] = []
+    colors: set[str] = set()
+    cursor_x = 0
+    cursor_y = 0
+    row_height = 0
+
+    for pattern in patterns:
+        if target_resolution not in pattern.resolutions:
+            continue
+        factor = Fraction(target_resolution, pattern.structure.size)
+        base = [
+            _scale_command(command, factor, target_resolution, 0, 0)
+            for command in pattern.structure.commands
+        ]
+        left, top, right, bottom = _commands_bbox(base)
+        width = right - left + 1
+        height = bottom - top + 1
+        if width > target_resolution or height > target_resolution:
+            continue
+        if cursor_x + width > target_resolution:
+            cursor_x = 0
+            cursor_y += row_height + 1
+            row_height = 0
+        if cursor_y + height > target_resolution:
+            continue
+        dx = cursor_x - left
+        dy = cursor_y - top
+        commands = [
+            _scale_command(command, factor, target_resolution, dx, dy)
+            for command in pattern.structure.commands
+        ]
+        pattern_colors = {str(command["color"]).lower() for command in commands}
+        if len(colors | pattern_colors) > 16:
+            continue
+        try:
+            _validated(
+                {
+                    "width": target_resolution,
+                    "height": target_resolution,
+                    "background": None,
+                    "palette": pattern.palette,
+                    "commands": commands,
+                },
+                context=f"Patrón '{pattern.id}'",
+            )
+        except CompositionError:
+            continue
+        placed_commands.extend(commands)
+        placed_patterns.append(pattern)
+        colors |= pattern_colors
+        cursor_x += width + 1
+        row_height = max(row_height, height)
+
+    if not placed_commands:
+        raise CompositionError("Ningún patrón pudo componerse en el lienzo solicitado.")
+
+    return _validated(
+        {
+            "width": target_resolution,
+            "height": target_resolution,
+            "background": None,
+            "palette": _merge_palettes(placed_patterns, placed_commands),
+            "commands": placed_commands,
+        },
+        context="Composición",
+    )
+
+
 def compose(
     items: Sequence[tuple[Pattern, Placement]],
     target_resolution: int,

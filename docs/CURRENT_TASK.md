@@ -17,23 +17,30 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   (`fallback: "local"`), CORS + DELETE, `instantiate_centered`. 15 pruebas
   nuevas. Bugs reales encontrados y corregidos: `dy` ignorado en escalado y
   query `Literal` sin coerción (con prueba de regresión).
-- **FASE 3 (Learning Engine): completada, SIN commitear** (pendiente de
-  autorización): módulo `backend/app/learning_engine/` (models, store JSONL
-  append-only, extraction), endpoints `POST/GET /api/learning/events`,
+- **FASE 3 (Learning Engine): completada y commiteada** en `eeb9d1b`:
+  módulo `backend/app/learning_engine/` (models, store JSONL append-only,
+  extraction), endpoints `POST/GET /api/learning/events`,
   `POST /api/learning/extract`, `POST /api/learning/patterns/{id}/rate`
   (rechazo retira de la biblioteca conservando copia íntegra reimportable).
   25 pruebas nuevas.
+- **FASE 4 (Integración con proveedores): completada, SIN commitear**
+  (pendiente de autorización): `app/providers/verification.py`
+  (verificación de clave con petición de texto, separada de la generación),
+  `POST /api/keys/verify`, `POST /api/patterns/from-text`,
+  `pack_patterns()` (mosaico determinista), fallback local multi-patrón en
+  `/api/generate` y modo local sin API key con `fallback: "local"` (sin
+  `fallback` la clave sigue obligatoria). 16 pruebas nuevas.
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
-  `a6f9cad` → `6322b46` → `d2c300a` → `e174409`).
-- Estado verificado 2026-12-10: backend **215 passed**, frontend **11
+  `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b`).
+- Estado verificado 2026-12-10: backend **231 passed**, frontend **11
   passed**, typecheck y build **exit 0**.
-- **Siguiente paso:** FASE 4 — integración con proveedores (verificación de
-  clave con peticiones de texto separadas de la generación; composición
-  interpretando el texto), previo diseño y aprobación del usuario.
-- **Pendiente de autorización:** commit de la FASE 3.
+- **Siguiente paso:** FASE 5 — UX (paneles de Biblioteca y Aprendizaje en el
+  frontend) y evaluación de calidad con imágenes de referencia, previo diseño
+  y aprobación del usuario.
+- **Pendiente de autorización:** commit de la FASE 4.
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 

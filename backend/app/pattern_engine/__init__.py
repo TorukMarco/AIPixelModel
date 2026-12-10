@@ -5,6 +5,7 @@ from app.pattern_engine.compose import (
     compose,
     instantiate,
     instantiate_centered,
+    pack_patterns,
 )
 from app.pattern_engine.models import (
     PATTERN_ID_PATTERN,
@@ -32,6 +33,7 @@ __all__ = [
     "instantiate",
     "instantiate_centered",
     "normalize",
+    "pack_patterns",
     "score_entry",
     "tokenize",
 ]

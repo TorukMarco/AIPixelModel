@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.commands.models import Drawing
 from app.core.config import settings
@@ -23,7 +23,9 @@ ProviderChoice = Literal[
 
 
 class GenerateRequest(BaseModel):
-    api_key: str = Field(min_length=1, max_length=settings.max_api_key_chars)
+    # Optional only for the opt-in local mode: with fallback="none" (the 0.2
+    # default) the key is still required and enforced by the validator below.
+    api_key: str = Field(default="", max_length=settings.max_api_key_chars)
     prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
     # Optional in 0.2: when present, the generated drawing must match it exactly.
     size: Literal[16, 32, 64] | None = None
@@ -46,6 +48,13 @@ class GenerateRequest(BaseModel):
             cleaned = value.strip()
             return cleaned or None
         return value
+
+    @model_validator(mode="after")
+    def _require_key_without_local_fallback(self) -> GenerateRequest:
+        # 0.2 contract: no fallback -> the API key is mandatory (400 otherwise).
+        if self.fallback == "none" and not self.api_key:
+            raise ValueError("Falta la API key.")
+        return self
 
 
 class ModifyRequest(BaseModel):
@@ -175,3 +184,37 @@ class RateRequest(BaseModel):
             stripped = value.strip()
             return stripped or None
         return value
+
+
+class VerifyKeyRequest(BaseModel):
+    """Check an API key with a minimal text request (FASE 4, never an image)."""
+
+    api_key: str = Field(min_length=1, max_length=settings.max_api_key_chars)
+    provider: ProviderChoice | None = None
+    model: str | None = Field(default=None, max_length=120)
+
+    @field_validator("api_key", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("model", mode="before")
+    @classmethod
+    def _strip_optional_model(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class FromTextRequest(BaseModel):
+    """Compose a drawing from text against the local pattern library."""
+
+    prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
+    size: Literal[16, 32, 64] = 32
+    max_patterns: int = Field(default=3, ge=1, le=8)
+
+    @field_validator("prompt", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from fastapi import APIRouter, Depends, Query
 from PIL import Image, UnidentifiedImageError
 
@@ -9,18 +11,21 @@ from app.api.schemas import (
     ComposeRequest,
     ExtractRequest,
     ExtractResponse,
+    FromTextRequest,
     GenerateRequest,
     GenerateResponse,
     HealthResponse,
     ModifyRequest,
     ModifyResponse,
     RateRequest,
+    VerifyKeyRequest,
 )
 from app.commands.models import Drawing
 from app.commands.validator import validate_drawing, validate_drawing_context
 from app.core.errors import (
     AppError,
     CommandValidationError,
+    InvalidApiKeyError,
     InvalidRequestError,
     PatternNotFoundError,
     RenderError,
@@ -43,10 +48,12 @@ from app.pattern_engine import (
     Placement,
     compose,
     instantiate_centered,
+    pack_patterns,
 )
 from app.pattern_engine.store import default_patterns_root
 from app.providers.base import DrawingGenerator
 from app.providers.factory import get_generator, resolve_generator
+from app.providers.verification import KeyVerification, verify_api_key
 from app.renderer.encoder import decode_png_base64, encode_png_base64, png_filename
 from app.renderer.engine import render, render_over
 
@@ -61,6 +68,11 @@ def get_pattern_store() -> PatternStore:
 def get_learning_log() -> LearningLog:
     """Append-only learning log rooted at backend/data/learning (overridable in tests)."""
     return LearningLog(default_learning_root())
+
+
+def get_key_verifier() -> Callable[..., KeyVerification]:
+    """Text-only key verification, injectable so tests never hit the network."""
+    return verify_api_key
 
 
 def _drawing_response(drawing: Drawing, image: Image.Image) -> GenerateResponse:
@@ -90,24 +102,43 @@ def _render_or_raise(drawing: Drawing) -> Image.Image:
 def _local_compose_response(
     prompt: str, size: int, store: PatternStore
 ) -> GenerateResponse | None:
-    """Best-effort local output from the library: top match, centered. None if unusable."""
+    """Best-effort local output from the library. None if unusable.
+
+    Tries a multi-pattern pack first (FASE 4), then the best single match
+    centered (FASE 2). Deterministic: same prompt, same library, same PNG.
+    """
     try:
-        matches = store.search(query=prompt, resolution=size, limit=1)
+        matches = store.search(query=prompt, resolution=size, limit=3)
     except PatternStoreError:
         return None
     if not matches:
         return None
-    try:
-        drawing = instantiate_centered(matches[0], size)
-        image = _render_or_raise(drawing)
-    except CompositionError:
-        return None
-    return _drawing_response(drawing, image)
+    attempts = []
+    if len(matches) > 1:
+        attempts.append(lambda: pack_patterns(matches, size))
+    attempts.append(lambda: instantiate_centered(matches[0], size))
+    for attempt in attempts:
+        try:
+            drawing = attempt()
+            image = _render_or_raise(drawing)
+        except CompositionError:
+            continue
+        return _drawing_response(drawing, image)
+    return None
 
 
 @router.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(status="ok")
+
+
+@router.post("/keys/verify", response_model=KeyVerification)
+def verify_key(
+    request: VerifyKeyRequest,
+    verifier: Callable[..., KeyVerification] = Depends(get_key_verifier),
+) -> KeyVerification:
+    """Check the key with a minimal text request — never generates an image."""
+    return verifier(request.api_key, request.provider, request.model)
 
 
 @router.post("/generate", response_model=GenerateResponse)
@@ -116,6 +147,16 @@ def generate(
     generator: DrawingGenerator = Depends(get_generator),
     store: PatternStore = Depends(get_pattern_store),
 ) -> GenerateResponse:
+    if not request.api_key:
+        # Only reachable with fallback="local": the schema still rejects a
+        # missing key for the default 0.2 behaviour. No provider call at all.
+        local = _local_compose_response(request.prompt, request.size or 32, store)
+        if local is not None:
+            return local
+        raise InvalidApiKeyError(
+            "Falta la API key y no hay patrones locales que coincidan con la descripción."
+        )
+
     active_generator = resolve_generator(
         generator,
         request.api_key,
@@ -268,6 +309,33 @@ def compose_patterns(
     except CompositionError as exc:
         raise CommandValidationError(str(exc)) from None
 
+    image = _render_or_raise(drawing)
+    return _drawing_response(drawing, image)
+
+
+@router.post("/patterns/from-text", response_model=GenerateResponse)
+def patterns_from_text(
+    request: FromTextRequest,
+    store: PatternStore = Depends(get_pattern_store),
+) -> GenerateResponse:
+    """Compose locally from a description: search the library, stamp, render."""
+    try:
+        matches = store.search(
+            query=request.prompt, resolution=request.size, limit=request.max_patterns
+        )
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+    if not matches:
+        raise InvalidRequestError(
+            "No hay patrones en la biblioteca que coincidan con la descripción."
+        )
+    try:
+        if len(matches) == 1:
+            drawing = instantiate_centered(matches[0], request.size)
+        else:
+            drawing = pack_patterns(matches, request.size)
+    except CompositionError as exc:
+        raise CommandValidationError(str(exc)) from None
     image = _render_or_raise(drawing)
     return _drawing_response(drawing, image)
 
