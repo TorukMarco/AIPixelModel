@@ -1,6 +1,11 @@
 """Pattern Engine: store, retrieve and compose reusable visual patterns."""
 
-from app.pattern_engine.compose import CompositionError, compose, instantiate
+from app.pattern_engine.compose import (
+    CompositionError,
+    compose,
+    instantiate,
+    instantiate_centered,
+)
 from app.pattern_engine.models import (
     PATTERN_ID_PATTERN,
     Pattern,
@@ -25,6 +30,7 @@ __all__ = [
     "compose",
     "default_patterns_root",
     "instantiate",
+    "instantiate_centered",
     "normalize",
     "score_entry",
     "tokenize",

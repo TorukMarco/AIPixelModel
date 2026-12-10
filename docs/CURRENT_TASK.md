@@ -1,29 +1,35 @@
 # Pixel Forge AI (AIPixelModel) — Estado de la tarea — versión 0.2
 
-## Tarea activa (2026-12-09)
+## Tarea activa (2026-12-10): Prompt maestro de reconstrucción y evolución
 
-**Preparar la documentación para Google Antigravity.** Sin funcionalidades
-nuevas, sin tocar código fuente ni dependencias.
+Ejecución por fases del prompt maestro (Pattern Engine + Learning Engine).
+Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
 
-- Contexto permanente para agentes: `AGENTS.md` en la raíz.
-- Reglas modulares de Antigravity: `.agents/rules/` (`development.md`,
-  `art-quality.md`, `architecture.md`, `git-safety.md`).
-- Documentación técnica revisada en `docs/` (README y los diez documentos).
+- **FASE 0 (auditoría): completada.** 0.2 íntegra; trabajo previo sin commit
+  (proveedor por petición, clave de sesión, patches con paleta) preservado en
+  `6322b46`.
+- **FASE 1 (Pattern Engine): completada y commiteada** en
+  `d2c300a` (rama `feature/pattern-engine`): `backend/app/pattern_engine/`
+  (models, store, search, compose) + 33 pruebas.
+- **FASE 2 (Composición): completada, SIN commitear** (pendiente de
+  autorización): endpoints `/api/patterns` (POST/GET/GET{id}/DELETE),
+  `POST /api/patterns/compose`, fallback local opt-in en `/api/generate`
+  (`fallback: "local"`), CORS + DELETE, `instantiate_centered`. 15 pruebas
+  nuevas. Bugs reales encontrados y corregidos: `dy` ignorado en escalado y
+  query `Literal` sin coerción (con prueba de regresión).
 
 ## Punto exacto de continuidad
 
-- Rama de trabajo: `recovery/0.2`, HEAD = `dc02f6e9548d4b79604c0b4cf61d03e22eac0d19`
-  (cierre de la 0.2, tag `v0.2.0`), árbol limpio.
-- Estado verificado el 2026-12-09 sobre ese commit:
-  - `python -m pytest backend/tests -q` → **122 passed**.
-  - `npm test` (Vitest) → **6 passed**.
-  - `npm run typecheck` → sin errores.
-  - `npm run build` → correcto (verificado también el 2026-12-07 tras la
-    recuperación; el build de producción no se repitió el 09-12).
-- **Pendiente principal:** evaluación artística con proveedor real
-  (cinco instrucciones de referencia en 16/32/64); ver `docs/ART_EVALUATION.md`.
-- Siguiente paso cuando el usuario lo indique: continuar la estabilización de
-  0.2 sin incorporar cambios de 0.3/0.4/0.5 sin autorización.
+- Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
+  `a6f9cad` → `6322b46` → `d2c300a`).
+- Estado verificado 2026-12-10: backend **190 passed**, frontend **11
+  passed**, typecheck y build **exit 0**.
+- **Siguiente paso:** FASE 3 — Learning Engine (registrar correcciones,
+  extraer patrones, sistema de valoración aceptado/rechazado/pendiente),
+  previo diseño y aprobación del usuario.
+- **Pendiente de autorización:** commit de la FASE 2.
+- **Pendiente desde 0.2:** evaluación artística con proveedor real
+  (`docs/ART_EVALUATION.md`).
 
 ## Base recuperada 0.2 — lo que ya está implementado y verificado
 

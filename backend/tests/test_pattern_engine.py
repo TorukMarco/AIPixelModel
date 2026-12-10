@@ -336,6 +336,13 @@ def test_instantiate_rejects_unsupported_resolution() -> None:
         instantiate(eye16(), 32)
 
 
+def test_instantiate_applies_vertical_placement_offset() -> None:
+    # Regression: dy was ignored and only dx applied (found in FASE 2).
+    drawing = instantiate(eye16(), 16, Placement(x=0, y=3))
+    rect = drawing.commands[0]
+    assert (rect.x, rect.y) == (4, 9)
+
+
 def test_instantiate_rejects_out_of_bounds_placement() -> None:
     with pytest.raises(CompositionError):
         instantiate(eye16(), 16, Placement(x=8, y=0))

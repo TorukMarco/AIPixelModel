@@ -1,19 +1,38 @@
-"""HTTP endpoints: health check and real generation through the configured provider."""
+"""HTTP endpoints: health check, real generation and the pattern library."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
-from PIL import UnidentifiedImageError
+from fastapi import APIRouter, Depends, Query
+from PIL import Image, UnidentifiedImageError
 
 from app.api.schemas import (
+    ComposeRequest,
     GenerateRequest,
     GenerateResponse,
     HealthResponse,
     ModifyRequest,
     ModifyResponse,
 )
+from app.commands.models import Drawing
 from app.commands.validator import validate_drawing_context
-from app.core.errors import CommandValidationError, InvalidRequestError, RenderError
+from app.core.errors import (
+    AppError,
+    CommandValidationError,
+    InvalidRequestError,
+    PatternNotFoundError,
+    RenderError,
+)
+from app.pattern_engine import (
+    CompositionError,
+    Pattern,
+    PatternCategory,
+    PatternStore,
+    PatternStoreError,
+    Placement,
+    compose,
+    instantiate_centered,
+)
+from app.pattern_engine.store import default_patterns_root
 from app.providers.base import DrawingGenerator
 from app.providers.factory import get_generator, resolve_generator
 from app.renderer.encoder import decode_png_base64, encode_png_base64, png_filename
@@ -22,35 +41,12 @@ from app.renderer.engine import render, render_over
 router = APIRouter(prefix="/api")
 
 
-@router.get("/health", response_model=HealthResponse)
-def health() -> HealthResponse:
-    return HealthResponse(status="ok")
+def get_pattern_store() -> PatternStore:
+    """Pattern library rooted at backend/data/patterns (overridable in tests)."""
+    return PatternStore(default_patterns_root())
 
 
-@router.post("/generate", response_model=GenerateResponse)
-def generate(
-    request: GenerateRequest,
-    generator: DrawingGenerator = Depends(get_generator),
-) -> GenerateResponse:
-    active_generator = resolve_generator(
-        generator,
-        request.api_key,
-        provider=request.provider,
-        model=request.model,
-    )
-    drawing = active_generator.generate(request.prompt, request.api_key, request.size)
-
-    if request.size is not None and drawing.width != request.size:
-        raise CommandValidationError(
-            f"El proveedor devolvió un lienzo de {drawing.width}x{drawing.height} "
-            f"en lugar de {request.size}x{request.size}."
-        )
-
-    try:
-        image = render(drawing)
-    except (UnidentifiedImageError, ValueError, TypeError, OSError):
-        raise RenderError() from None
-
+def _drawing_response(drawing: Drawing, image: Image.Image) -> GenerateResponse:
     return GenerateResponse(
         width=image.width,
         height=image.height,
@@ -65,6 +61,73 @@ def generate(
         image_base64=encode_png_base64(image),
         filename=png_filename(image.width, image.height),
     )
+
+
+def _render_or_raise(drawing: Drawing) -> Image.Image:
+    try:
+        return render(drawing)
+    except (UnidentifiedImageError, ValueError, TypeError, OSError):
+        raise RenderError() from None
+
+
+def _local_compose_response(
+    prompt: str, size: int, store: PatternStore
+) -> GenerateResponse | None:
+    """Best-effort local output from the library: top match, centered. None if unusable."""
+    try:
+        matches = store.search(query=prompt, resolution=size, limit=1)
+    except PatternStoreError:
+        return None
+    if not matches:
+        return None
+    try:
+        drawing = instantiate_centered(matches[0], size)
+        image = _render_or_raise(drawing)
+    except CompositionError:
+        return None
+    return _drawing_response(drawing, image)
+
+
+@router.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    return HealthResponse(status="ok")
+
+
+@router.post("/generate", response_model=GenerateResponse)
+def generate(
+    request: GenerateRequest,
+    generator: DrawingGenerator = Depends(get_generator),
+    store: PatternStore = Depends(get_pattern_store),
+) -> GenerateResponse:
+    active_generator = resolve_generator(
+        generator,
+        request.api_key,
+        provider=request.provider,
+        model=request.model,
+    )
+    try:
+        drawing = active_generator.generate(request.prompt, request.api_key, request.size)
+    except AppError:
+        # Opt-in local fallback: only with fallback="local", and only when the
+        # library can actually compose something; otherwise the original
+        # provider error is preserved untouched (0.2 behaviour).
+        if request.fallback != "local":
+            raise
+        local = _local_compose_response(
+            request.prompt, request.size or 32, store
+        )
+        if local is None:
+            raise
+        return local
+
+    if request.size is not None and drawing.width != request.size:
+        raise CommandValidationError(
+            f"El proveedor devolvió un lienzo de {drawing.width}x{drawing.height} "
+            f"en lugar de {request.size}x{request.size}."
+        )
+
+    image = _render_or_raise(drawing)
+    return _drawing_response(drawing, image)
 
 
 @router.post("/modify", response_model=ModifyResponse)
@@ -103,3 +166,90 @@ def modify(
         image_base64=encode_png_base64(result),
         filename=png_filename(result.width, result.height),
     )
+
+
+# -- Pattern library (FASE 2) ------------------------------------------------
+
+
+@router.post("/patterns", response_model=Pattern, status_code=201)
+def save_pattern(
+    pattern: Pattern,
+    store: PatternStore = Depends(get_pattern_store),
+) -> Pattern:
+    try:
+        store.save(pattern)
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+    return pattern
+
+
+@router.get("/patterns", response_model=list[Pattern])
+def list_patterns(
+    q: str = "",
+    category: PatternCategory | None = None,
+    resolution: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    store: PatternStore = Depends(get_pattern_store),
+) -> list[Pattern]:
+    # Query params arrive as strings; Literal[16, 32, 64] does not coerce them.
+    size_filter: int | None = None
+    if resolution is not None:
+        if resolution not in ("16", "32", "64"):
+            raise InvalidRequestError("Resolución no válida. Usa 16, 32 o 64.")
+        size_filter = int(resolution)
+    try:
+        return store.search(query=q, category=category, resolution=size_filter, limit=limit)
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+
+
+@router.get("/patterns/{pattern_id}", response_model=Pattern)
+def get_pattern(
+    pattern_id: str,
+    store: PatternStore = Depends(get_pattern_store),
+) -> Pattern:
+    try:
+        pattern = store.get(pattern_id)
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+    if pattern is None:
+        raise PatternNotFoundError(f"No existe el patrón '{pattern_id}'.")
+    return pattern
+
+
+@router.delete("/patterns/{pattern_id}")
+def delete_pattern(
+    pattern_id: str,
+    store: PatternStore = Depends(get_pattern_store),
+) -> dict[str, bool]:
+    try:
+        deleted = store.delete(pattern_id)
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+    if not deleted:
+        raise PatternNotFoundError(f"No existe el patrón '{pattern_id}'.")
+    return {"deleted": True}
+
+
+@router.post("/patterns/compose", response_model=GenerateResponse)
+def compose_patterns(
+    request: ComposeRequest,
+    store: PatternStore = Depends(get_pattern_store),
+) -> GenerateResponse:
+    items: list[tuple[Pattern, Placement]] = []
+    for item in request.patterns:
+        try:
+            pattern = store.get(item.id)
+        except PatternStoreError as exc:
+            raise InvalidRequestError(str(exc)) from None
+        if pattern is None:
+            raise PatternNotFoundError(f"No existe el patrón '{item.id}'.")
+        items.append((pattern, Placement(x=item.x or 0, y=item.y or 0)))
+
+    try:
+        drawing = compose(items, request.size)
+    except CompositionError as exc:
+        raise CommandValidationError(str(exc)) from None
+
+    image = _render_or_raise(drawing)
+    return _drawing_response(drawing, image)

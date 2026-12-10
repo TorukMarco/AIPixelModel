@@ -31,10 +31,10 @@ def _validated(raw: dict[str, Any], context: str) -> Drawing:
 def _scale_command(
     command: Command, factor: Fraction, target: int, dx: int, dy: int
 ) -> dict[str, Any]:
-    def coord(value: int) -> int:
+    def coord(value: int, offset: int) -> int:
         # Floor keeps scaled shapes inside the target grid; the offset is added
         # afterwards without clamping so bad placements fail validation loudly.
-        return min(target - 1, max(0, math.floor(value * factor))) + dx
+        return min(target - 1, max(0, math.floor(value * factor))) + offset
 
     def size(value: int) -> int:
         return max(1, math.floor(value * factor))
@@ -43,23 +43,23 @@ def _scale_command(
     kind = command.type
 
     if kind in ("pixel", "fill"):
-        dumped["x"], dumped["y"] = coord(dumped["x"]), coord(dumped["y"])
+        dumped["x"], dumped["y"] = coord(dumped["x"], dx), coord(dumped["y"], dy)
     elif kind == "line":
-        dumped["x1"], dumped["y1"] = coord(dumped["x1"]), coord(dumped["y1"])
-        dumped["x2"], dumped["y2"] = coord(dumped["x2"]), coord(dumped["y2"])
+        dumped["x1"], dumped["y1"] = coord(dumped["x1"], dx), coord(dumped["y1"], dy)
+        dumped["x2"], dumped["y2"] = coord(dumped["x2"], dx), coord(dumped["y2"], dy)
     elif kind in ("rect", "rect_outline"):
-        dumped["x"], dumped["y"] = coord(dumped["x"]), coord(dumped["y"])
+        dumped["x"], dumped["y"] = coord(dumped["x"], dx), coord(dumped["y"], dy)
         dumped["width"] = size(dumped["width"])
         dumped["height"] = size(dumped["height"])
     elif kind == "circle":
-        dumped["x"], dumped["y"] = coord(dumped["x"]), coord(dumped["y"])
+        dumped["x"], dumped["y"] = coord(dumped["x"], dx), coord(dumped["y"], dy)
         dumped["radius"] = size(dumped["radius"])
     elif kind in ("ellipse", "ellipse_outline"):
-        dumped["x"], dumped["y"] = coord(dumped["x"]), coord(dumped["y"])
+        dumped["x"], dumped["y"] = coord(dumped["x"], dx), coord(dumped["y"], dy)
         dumped["radius_x"] = size(dumped["radius_x"])
         dumped["radius_y"] = size(dumped["radius_y"])
     elif kind in ("polygon", "polygon_outline", "cluster"):
-        dumped["points"] = [[coord(x), coord(y)] for x, y in dumped["points"]]
+        dumped["points"] = [[coord(x, dx), coord(y, dy)] for x, y in dumped["points"]]
     return dumped
 
 
@@ -113,6 +113,85 @@ def instantiate(
             "commands": commands,
         },
         context=f"Patrón '{pattern.id}'",
+    )
+
+
+def _commands_bbox(commands: list[dict[str, Any]]) -> tuple[int, int, int, int]:
+    """Inclusive bounding box (left, top, right, bottom) of scaled commands."""
+    left = top = 10**9
+    right = bottom = -10**9
+
+    def touch(x0: int, y0: int, x1: int, y1: int) -> None:
+        nonlocal left, top, right, bottom
+        left, top = min(left, x0), min(top, y0)
+        right, bottom = max(right, x1), max(bottom, y1)
+
+    for command in commands:
+        kind = str(command["type"])
+        if kind in ("pixel", "fill"):
+            touch(command["x"], command["y"], command["x"], command["y"])
+        elif kind == "line":
+            touch(
+                min(command["x1"], command["x2"]),
+                min(command["y1"], command["y2"]),
+                max(command["x1"], command["x2"]),
+                max(command["y1"], command["y2"]),
+            )
+        elif kind in ("rect", "rect_outline"):
+            touch(
+                command["x"],
+                command["y"],
+                command["x"] + command["width"] - 1,
+                command["y"] + command["height"] - 1,
+            )
+        elif kind == "circle":
+            touch(
+                command["x"] - command["radius"],
+                command["y"] - command["radius"],
+                command["x"] + command["radius"],
+                command["y"] + command["radius"],
+            )
+        elif kind in ("ellipse", "ellipse_outline"):
+            touch(
+                command["x"] - command["radius_x"],
+                command["y"] - command["radius_y"],
+                command["x"] + command["radius_x"],
+                command["y"] + command["radius_y"],
+            )
+        else:  # polygon, polygon_outline, cluster
+            xs = [point[0] for point in command["points"]]
+            ys = [point[1] for point in command["points"]]
+            touch(min(xs), min(ys), max(xs), max(ys))
+    return left, top, right, bottom
+
+
+def instantiate_centered(pattern: Pattern, target_resolution: int) -> Drawing:
+    """Instantiate a pattern centered on the target grid (best-effort local output)."""
+    if target_resolution not in pattern.resolutions:
+        raise CompositionError(
+            f"El patrón '{pattern.id}' no soporta la resolución {target_resolution}."
+        )
+    factor = Fraction(target_resolution, pattern.structure.size)
+    base = [
+        _scale_command(command, factor, target_resolution, 0, 0)
+        for command in pattern.structure.commands
+    ]
+    left, top, right, bottom = _commands_bbox(base)
+    dx = (target_resolution - (right - left + 1)) // 2 - left
+    dy = (target_resolution - (bottom - top + 1)) // 2 - top
+    commands = [
+        _scale_command(command, factor, target_resolution, dx, dy)
+        for command in pattern.structure.commands
+    ]
+    return _validated(
+        {
+            "width": target_resolution,
+            "height": target_resolution,
+            "background": None,
+            "palette": pattern.palette,
+            "commands": commands,
+        },
+        context=f"Patrón '{pattern.id}' centrado",
     )
 
 

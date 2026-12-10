@@ -71,3 +71,9 @@ class RenderError(AppError):
     status_code = 500
     code = "render_error"
     default_message = "No se pudo generar la imagen a partir de los comandos recibidos."
+
+
+class PatternNotFoundError(AppError):
+    status_code = 404
+    code = "pattern_not_found"
+    default_message = "El patrón solicitado no existe."

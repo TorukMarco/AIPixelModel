@@ -26,6 +26,9 @@ class GenerateRequest(BaseModel):
     size: Literal[16, 32, 64] | None = None
     provider: ProviderChoice | None = None
     model: str | None = Field(default=None, max_length=120)
+    # Opt-in local fallback (FASE 2): compose from the pattern library only
+    # when the provider fails. Default keeps the exact 0.2 behaviour.
+    fallback: Literal["none", "local"] = "none"
 
     @field_validator("api_key", "prompt", mode="before")
     @classmethod
@@ -119,3 +122,14 @@ class GenerateResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+class ComposeItem(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    x: int | None = Field(default=None, ge=0, le=63)
+    y: int | None = Field(default=None, ge=0, le=63)
+
+
+class ComposeRequest(BaseModel):
+    patterns: list[ComposeItem] = Field(min_length=1, max_length=32)
+    size: Literal[16, 32, 64]
