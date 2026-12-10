@@ -66,16 +66,20 @@ export default function EditorToolbar({
           aria-label="Color del lápiz"
           disabled={disabled}
         />
-        {palette.slice(0, 8).map((swatch) => (
+        {Array.from(
+          new Map(palette.map((item) => [item.toUpperCase(), item.toUpperCase()])).values(),
+        )
+          .slice(0, 16)
+          .map((swatch) => (
           <button
             key={swatch}
             type="button"
-            className={color.toUpperCase() === swatch.toUpperCase() ? "swatch active" : "swatch"}
+            className={color.toUpperCase() === swatch ? "swatch active" : "swatch"}
             style={{ backgroundColor: swatch }}
             aria-label={`Seleccionar color ${swatch}`}
             title={swatch}
             disabled={disabled}
-            onClick={() => setColor(swatch.toUpperCase())}
+            onClick={() => setColor(swatch)}
           />
         ))}
       </div>

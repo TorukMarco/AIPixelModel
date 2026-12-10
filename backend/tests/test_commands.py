@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from app.commands.models import Drawing
-from app.commands.validator import validate_drawing
-from app.core.errors import AppError
+from app.commands.validator import validate_drawing, validate_drawing_context, validate_patch
+from app.core.errors import AppError, CommandValidationError
 from tests.conftest import drawing_payload
 
 VALID_COMMANDS = [
@@ -174,3 +174,87 @@ def test_expected_size_enforced() -> None:
     with pytest.raises(AppError):
         validate_drawing(drawing_payload(), expected_size=32)
     assert validate_drawing(drawing_payload(width=32, height=32), expected_size=32).width == 32
+
+
+def test_validate_patch_allows_new_colors_within_palette_limit() -> None:
+    base = validate_drawing(
+        drawing_payload(
+            palette=["#1B2A20", "#3E6B45"],
+            commands=[{"type": "pixel", "x": 1, "y": 1, "color": "#3E6B45"}],
+        )
+    )
+    patch = validate_patch(
+        {"commands": [{"type": "pixel", "x": 2, "y": 2, "color": "#E05252"}]},
+        base=base,
+    )
+    assert patch.palette == ["#1B2A20", "#3E6B45", "#E05252"]
+    assert patch.commands[0].color == "#E05252"  # type: ignore[union-attr]
+
+
+def test_validate_patch_supports_explicit_palette_and_rejects_undeclared_colors() -> None:
+    base_palette = [f"#{i:02X}0000" for i in range(16)]
+    base = validate_drawing(
+        drawing_payload(
+            palette=base_palette,
+            commands=[{"type": "pixel", "x": 1, "y": 1, "color": base_palette[0]}],
+        )
+    )
+    # Without explicit palette, adding a 17th color exceeds the controlled cap.
+    with pytest.raises(CommandValidationError):
+        validate_patch(
+            {"commands": [{"type": "pixel", "x": 2, "y": 2, "color": "#00FF00"}]},
+            base=base,
+        )
+
+    # With an explicit palette update (e.g. autumn tones), the new color is accepted.
+    updated = validate_patch(
+        {
+            "palette": ["#D96B27", "#F2B138"],
+            "commands": [{"type": "pixel", "x": 2, "y": 2, "color": "#D96B27"}],
+        },
+        base=base,
+    )
+    assert updated.palette is not None
+    assert len(updated.palette) == 16
+    assert "#D96B27" in updated.palette
+
+    # Commands using a color outside both base and explicit patch palette are rejected.
+    with pytest.raises(CommandValidationError):
+        validate_patch(
+            {
+                "palette": ["#D96B27"],
+                "commands": [{"type": "pixel", "x": 2, "y": 2, "color": "#00FFFF"}],
+            },
+            base=base,
+        )
+
+
+def test_validate_patch_still_enforces_canvas_bounds_and_extra_fields() -> None:
+    base = validate_drawing(drawing_payload(palette=["#FF0000"]))
+    with pytest.raises(CommandValidationError):
+        validate_patch(
+            {"commands": [{"type": "pixel", "x": 16, "y": 0, "color": "#FF0000"}]},
+            base=base,
+        )
+    with pytest.raises(CommandValidationError):
+        validate_patch(
+            {
+                "commands": [{"type": "pixel", "x": 1, "y": 1, "color": "#FF0000"}],
+                "unknown": True,
+            },
+            base=base,
+        )
+
+
+def test_validate_drawing_context_handles_accumulated_commands_safely() -> None:
+    many_commands = [
+        {"type": "pixel", "x": i % 16, "y": (i // 16) % 16, "color": "#FF0000"}
+        for i in range(600)
+    ]
+    drawing = validate_drawing_context(drawing_payload(commands=many_commands))
+    assert len(drawing.commands) == 512
+    assert drawing.commands[-1].x == 599 % 16  # type: ignore[union-attr]
+
+    bad_commands = [{"type": "pixel", "x": 99, "y": 0, "color": "#FF0000"}] + many_commands[1:]
+    with pytest.raises(CommandValidationError):
+        validate_drawing_context(drawing_payload(commands=bad_commands))

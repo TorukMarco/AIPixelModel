@@ -85,14 +85,16 @@ def build_system_prompt(size: int | None = None) -> str:
 PATCH_SYSTEM_PROMPT = """Eres un artista de pixel art que realiza MODIFICACIONES
 LOCALES sobre un recurso existente. NO generes un recurso nuevo.
 
-Responde únicamente con un objeto JSON: {"commands": [ ... ]}. Sin explicaciones,
-Markdown ni campos adicionales. Solo devuelve los comandos necesarios para el
-cambio solicitado.
+Responde únicamente con un objeto JSON: {"commands": [ ... ]} (y opcionalmente
+"palette": ["#RRGGBB", ...] solo si el cambio pedido exige colores nuevos). Sin
+explicaciones, Markdown ni campos adicionales. Solo devuelve los comandos
+necesarios para el cambio solicitado.
 
 REGLAS CRÍTICAS:
 - Los comandos se aplican SOBRE la imagen actual: no la borres, no la reemplaces
   y no cambies el fondo.
-- Usa las dimensiones, la paleta y los colores del recurso existente.
+- Usa las dimensiones, la paleta y los colores del recurso existente; añade
+  colores nuevos solo cuando la petición los solicite (máximo 16 en total).
 - Usa coordenadas absolutas dentro del lienzo y el mismo lenguaje de comandos
   que en la generación.
 - Modifica solo la zona afectada por la petición. Todo lo demás debe quedar
@@ -102,20 +104,73 @@ REGLAS CRÍTICAS:
 - No escribas código ni devuelvas una imagen. Solo el JSON con "commands"."""
 
 
-def build_patch_context(base: Drawing, manual_edits: list[dict[str, Any]]) -> str:
-    """Serialize the current editable state as context for a patch request."""
-    payload = {
+def build_patch_context(
+    base: Drawing,
+    manual_edits: list[dict[str, Any]],
+    max_chars: int = 12000,
+) -> str:
+    """Serialize the current editable state as valid JSON, preserving manual_edits."""
+    all_commands = [command.model_dump(mode="json") for command in base.commands]
+    payload: dict[str, Any] = {
         "width": base.width,
         "height": base.height,
         "background": base.background,
         "palette": base.palette,
-        "commands": [command.model_dump(mode="json") for command in base.commands],
+        "commands": all_commands,
         "manual_edits": manual_edits,
     }
     text = json.dumps(payload, ensure_ascii=False)
-    if len(text) > 12000:
-        return text[:12000] + " ...[contexto truncado]"
-    return text
+    if len(text) <= max_chars:
+        return text
+
+    kept_edits = list(manual_edits)
+    while kept_edits:
+        probe: dict[str, Any] = {
+            "width": base.width,
+            "height": base.height,
+            "background": base.background,
+            "palette": base.palette,
+            "commands": [],
+            "omitted_commands": len(all_commands),
+            "manual_edits": kept_edits,
+        }
+        if len(json.dumps(probe, ensure_ascii=False)) <= max_chars:
+            break
+        kept_edits.pop(0)
+
+    low, high = 0, len(all_commands)
+    best_k = 0
+    while low <= high:
+        mid = (low + high) // 2
+        kept_commands = all_commands[-mid:] if mid > 0 else []
+        candidate: dict[str, Any] = {
+            "width": base.width,
+            "height": base.height,
+            "background": base.background,
+            "palette": base.palette,
+            "commands": kept_commands,
+            "manual_edits": kept_edits,
+        }
+        if mid < len(all_commands):
+            candidate["omitted_commands"] = len(all_commands) - mid
+        if len(json.dumps(candidate, ensure_ascii=False)) <= max_chars:
+            best_k = mid
+            low = mid + 1
+        else:
+            high = mid - 1
+
+    kept_commands = all_commands[-best_k:] if best_k > 0 else []
+    result: dict[str, Any] = {
+        "width": base.width,
+        "height": base.height,
+        "background": base.background,
+        "palette": base.palette,
+        "commands": kept_commands,
+        "manual_edits": kept_edits,
+    }
+    if best_k < len(all_commands):
+        result["omitted_commands"] = len(all_commands) - best_k
+    return json.dumps(result, ensure_ascii=False)
 
 
 def build_patch_user_prompt(

@@ -29,7 +29,22 @@ class AnthropicGenerator(DrawingGenerator):
     ) -> None:
         self.model = model if model is not None else settings.ai_model
         self.base_url = (base_url or settings.anthropic_base_url).rstrip("/")
-        self._client = client or httpx.Client(timeout=settings.provider_timeout_seconds)
+        self._client = client
+
+    def _post_messages(self, api_key: str, body: dict[str, Any]) -> httpx.Response:
+        headers = {
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+            "Content-Type": "application/json",
+        }
+        url = f"{self.base_url}/messages"
+        try:
+            if self._client is not None:
+                return self._client.post(url, headers=headers, json=body)
+            with httpx.Client(timeout=settings.provider_timeout_seconds) as client:
+                return client.post(url, headers=headers, json=body)
+        except httpx.HTTPError:
+            raise GeminiConnectionError() from None
 
     def generate(self, prompt: str, api_key: str, size: int | None = None) -> Drawing:
         if not self.model:
@@ -37,23 +52,15 @@ class AnthropicGenerator(DrawingGenerator):
                 "Falta AI_MODEL. Configura el ID exacto del modelo de texto a utilizar."
             )
 
-        try:
-            response = self._client.post(
-                f"{self.base_url}/messages",
-                headers={
-                    "x-api-key": api_key,
-                    "anthropic-version": "2023-06-01",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "max_tokens": 8192,
-                    "system": build_system_prompt(size),
-                    "messages": [{"role": "user", "content": prompt}],
-                },
-            )
-        except httpx.HTTPError:
-            raise GeminiConnectionError() from None
+        response = self._post_messages(
+            api_key,
+            {
+                "model": self.model,
+                "max_tokens": 8192,
+                "system": build_system_prompt(size),
+                "messages": [{"role": "user", "content": prompt}],
+            },
+        )
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text)
@@ -86,23 +93,15 @@ class AnthropicGenerator(DrawingGenerator):
         instruction = build_patch_user_prompt(
             prompt, build_patch_context(base, manual_edits), size
         )
-        try:
-            response = self._client.post(
-                f"{self.base_url}/messages",
-                headers={
-                    "x-api-key": api_key,
-                    "anthropic-version": "2023-06-01",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "max_tokens": 8192,
-                    "system": PATCH_SYSTEM_PROMPT,
-                    "messages": [{"role": "user", "content": instruction}],
-                },
-            )
-        except httpx.HTTPError:
-            raise GeminiConnectionError() from None
+        response = self._post_messages(
+            api_key,
+            {
+                "model": self.model,
+                "max_tokens": 8192,
+                "system": PATCH_SYSTEM_PROMPT,
+                "messages": [{"role": "user", "content": instruction}],
+            },
+        )
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text)

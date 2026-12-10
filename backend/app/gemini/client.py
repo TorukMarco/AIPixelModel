@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
+from pydantic import BaseModel
 
 from app.commands.models import Drawing
-from app.commands.validator import validate_drawing
+from app.commands.validator import validate_drawing, validate_patch
 from app.core.config import settings
 from app.core.errors import (
     GeminiConnectionError,
@@ -43,13 +43,34 @@ def _translate_error(exc: Exception) -> Exception:
     if isinstance(exc, genai_errors.APIError):
         code = getattr(exc, "code", None)
         message = str(getattr(exc, "message", "")).lower()
-        if code in (400, 401, 403) or "api key" in message or "api_key" in message:
+        if (
+            code in (401, 403)
+            or "api key" in message
+            or "api_key" in message
+            or "api-key" in message
+            or "permission denied" in message
+            or "unauthorized" in message
+        ):
             return InvalidApiKeyError()
-        if code == 429 or "quota" in message or "rate limit" in message:
+        if code == 429 or "quota" in message or "rate limit" in message or "rate_limit" in message:
             return QuotaExceededError()
-        if code == 404 or "not found" in message or "model" in message:
+        if code == 404 or "not found" in message or "does not exist" in message or "unknown model" in message:
             return ModelUnavailableError()
+        if code == 400:
+            if "model" in message:
+                return ModelUnavailableError()
+            return InvalidResponseError(
+                "El proveedor rechazó la petición por formato o parámetros no soportados."
+            )
     return GeminiConnectionError()
+
+
+def _coerce_parsed_dict(parsed: Any) -> dict[str, Any] | None:
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, BaseModel):
+        return parsed.model_dump(mode="json")
+    return None
 
 
 class GeminiDrawingGenerator:
@@ -79,10 +100,15 @@ class GeminiDrawingGenerator:
 
         parsed = getattr(response, "parsed", None)
         if parsed is not None:
-            return validate_drawing(
-                normalize_payload(parsed) if isinstance(parsed, dict) else parsed,
-                expected_size=size,
-            )
+            if isinstance(parsed, str):
+                return parse_drawing_text(parsed, expected_size=size)
+            coerced = _coerce_parsed_dict(parsed)
+            if coerced is not None:
+                return validate_drawing(normalize_payload(coerced), expected_size=size)
+            text = getattr(response, "text", None)
+            if isinstance(text, str) and text.strip():
+                return parse_drawing_text(text, expected_size=size)
+            raise InvalidResponseError()
         return parse_drawing_text(getattr(response, "text", None), expected_size=size)
 
     def generate_patch(
@@ -114,11 +140,17 @@ class GeminiDrawingGenerator:
 
         parsed = getattr(response, "parsed", None)
         if parsed is not None:
-            return parse_patch_text(
-                json.dumps(parsed) if isinstance(parsed, dict) else str(parsed),
-                base=base,
-                expected_size=size,
-            )
+            if isinstance(parsed, str):
+                return parse_patch_text(parsed, base=base, expected_size=size)
+            coerced = _coerce_parsed_dict(parsed)
+            if coerced is not None:
+                return validate_patch(
+                    normalize_payload(coerced), base=base, expected_size=size
+                )
+            text = getattr(response, "text", None)
+            if isinstance(text, str) and text.strip():
+                return parse_patch_text(text, base=base, expected_size=size)
+            raise InvalidResponseError()
         return parse_patch_text(
             getattr(response, "text", None), base=base, expected_size=size
         )

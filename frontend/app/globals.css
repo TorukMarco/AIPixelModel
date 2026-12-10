@@ -74,6 +74,29 @@ body {
   gap: 8px;
 }
 
+.session-key-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.link-button {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.link-button:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
 .field label {
   font-size: 0.9rem;
   font-weight: 600;
@@ -215,6 +238,7 @@ button:disabled {
 
 .toolbar-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 5px;

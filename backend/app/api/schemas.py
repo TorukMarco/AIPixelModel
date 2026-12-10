@@ -8,12 +8,24 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import settings
 
+ProviderChoice = Literal[
+    "auto",
+    "gemini",
+    "openai",
+    "openrouter",
+    "groq",
+    "anthropic",
+    "openai-compatible",
+]
+
 
 class GenerateRequest(BaseModel):
     api_key: str = Field(min_length=1, max_length=settings.max_api_key_chars)
     prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
     # Optional in 0.2: when present, the generated drawing must match it exactly.
     size: Literal[16, 32, 64] | None = None
+    provider: ProviderChoice | None = None
+    model: str | None = Field(default=None, max_length=120)
 
     @field_validator("api_key", "prompt", mode="before")
     @classmethod
@@ -21,24 +33,63 @@ class GenerateRequest(BaseModel):
         # Strip before length validation so whitespace-only values are rejected.
         return value.strip() if isinstance(value, str) else value
 
+    @field_validator("model", mode="before")
+    @classmethod
+    def _strip_optional_model(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
 
 class ModifyRequest(BaseModel):
     api_key: str = Field(min_length=1, max_length=settings.max_api_key_chars)
     prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
     drawing: dict[str, Any]
-    image_base64: str
-    manual_edits: list[dict[str, Any]] = Field(default_factory=list)
+    image_base64: str = Field(min_length=1, max_length=settings.max_image_base64_chars)
+    manual_edits: list[dict[str, Any]] = Field(
+        default_factory=list, max_length=settings.max_manual_edits
+    )
     size: Literal[16, 32, 64] | None = None
+    provider: ProviderChoice | None = None
+    model: str | None = Field(default=None, max_length=120)
 
     @field_validator("api_key", "prompt", mode="before")
     @classmethod
     def _strip(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
+    @field_validator("model", mode="before")
+    @classmethod
+    def _strip_optional_model(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+    @field_validator("manual_edits")
+    @classmethod
+    def _validate_manual_edits(
+        cls, value: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        for entry in value:
+            if len(entry) > 10:
+                raise ValueError("Entrada de manual_edits demasiado compleja.")
+            for item_key, item_val in entry.items():
+                if not isinstance(item_key, str) or len(item_key) > 32:
+                    raise ValueError("Clave de manual_edits inválida.")
+                if isinstance(item_val, str):
+                    if len(item_val) > settings.max_manual_edit_detail_chars:
+                        raise ValueError("Detalle de manual_edits demasiado largo.")
+                elif item_val is not None and not isinstance(item_val, (int, float, bool)):
+                    raise ValueError("Valor de manual_edits no permitido.")
+        return value
+
 
 class ModifyResponse(BaseModel):
     width: int
     height: int
+    palette: list[str] | None = None
     applied_commands: list[dict[str, Any]]
     image_base64: str
     mime_type: str = "image/png"

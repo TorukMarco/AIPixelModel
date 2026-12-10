@@ -20,9 +20,11 @@ from app.core.errors import (
     QuotaExceededError,
 )
 from app.providers.anthropic import AnthropicGenerator
-from app.providers.factory import get_generator
+from app.providers.factory import get_generator, infer_provider_from_key, resolve_generator
+from app.providers.gemini import GeminiDrawingGenerator
 from app.providers.openai_compatible import OpenAICompatibleGenerator
-from app.providers.parsing import parse_drawing_text
+from app.providers.parsing import parse_drawing_text, parse_patch_text
+from app.gemini.prompts import build_patch_context
 from tests.conftest import drawing_payload
 
 DRAWING_JSON = json.dumps(drawing_payload())
@@ -279,3 +281,115 @@ def test_factory_rejects_unknown_provider(monkeypatch: pytest.MonkeyPatch) -> No
     )
     with pytest.raises(ConfigurationError):
         get_generator()
+
+
+def test_build_patch_context_always_produces_valid_json_and_keeps_manual_edits() -> None:
+    dense_commands = [
+        {"type": "pixel", "x": i % 64, "y": (i // 64) % 64, "color": "#112233"}
+        for i in range(300)
+    ]
+    base = validate_drawing(
+        drawing_payload(width=64, height=64, palette=["#112233"], commands=dense_commands)
+    )
+    manual_edits = [
+        {"tool": "pencil", "x": 10, "y": 10, "color": "#FF0000", "detail": "Pintado (10,10) #FF0000"},
+        {"tool": "ai_patch", "detail": "Modificación por IA con 3 comandos"},
+    ]
+
+    context = build_patch_context(base, manual_edits, max_chars=2500)
+    parsed = json.loads(context)
+    assert len(context) <= 2500
+    assert parsed["manual_edits"] == manual_edits
+    assert parsed["omitted_commands"] > 0
+    assert len(parsed["commands"]) < 300
+
+
+def test_parse_patch_text_allows_new_color_on_paletted_drawing() -> None:
+    base = validate_drawing(drawing_payload(palette=["#FF0000"]))
+    patch = parse_patch_text(
+        json.dumps(
+            {
+                "palette": ["#FF0000", "#E05252"],
+                "commands": [{"type": "pixel", "x": 4, "y": 4, "color": "#E05252"}],
+            }
+        ),
+        base=base,
+    )
+    assert patch.palette == ["#FF0000", "#E05252"]
+
+
+def test_http_providers_close_owned_client_after_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+
+    class FakeManagedClient:
+        def __init__(self, **_kwargs: object) -> None:
+            events.append("open")
+
+        def __enter__(self) -> "FakeManagedClient":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            events.append("close")
+
+        def post(self, *_args: object, **_kwargs: object) -> httpx.Response:
+            events.append("post")
+            return _openai_response(DRAWING_JSON)
+
+    monkeypatch.setattr("app.providers.openai_compatible.httpx.Client", FakeManagedClient)
+    generator = OpenAICompatibleGenerator(model="test-model")
+    result = generator.generate("un gato", "clave-de-prueba")
+    assert result.width == 16
+    assert events == ["open", "post", "close"]
+
+
+@pytest.mark.parametrize(
+    "api_key,expected",
+    [
+        ("AIzaSyDummyKey123", "gemini"),
+        ("sk-ant-api03-dummy", "anthropic"),
+        ("sk-or-v1-dummy", "openrouter"),
+        ("gsk_dummykey", "groq"),
+        ("sk-proj-dummy", "openai"),
+        ("custom-key-without-prefix", None),
+    ],
+)
+def test_infer_provider_from_key(api_key: str, expected: str | None) -> None:
+    assert infer_provider_from_key(api_key) == expected
+
+
+def test_resolve_generator_switches_by_key_prefix_and_explicit_provider() -> None:
+    base = GeminiDrawingGenerator()
+
+    openrouter_gen = resolve_generator(base, "sk-or-v1-dummy", provider="auto")
+    assert isinstance(openrouter_gen, OpenAICompatibleGenerator)
+    assert openrouter_gen.base_url == "https://openrouter.ai/api/v1"
+
+    openai_gen = resolve_generator(base, "sk-proj-dummy", provider="auto")
+    assert isinstance(openai_gen, OpenAICompatibleGenerator)
+    assert openai_gen.base_url == "https://api.openai.com/v1"
+    assert openai_gen.model == "gpt-4o-mini"
+
+    groq_gen = resolve_generator(base, "gsk_dummy", provider="auto")
+    assert isinstance(groq_gen, OpenAICompatibleGenerator)
+    assert groq_gen.base_url == "https://api.groq.com/openai/v1"
+
+    anthropic_gen = resolve_generator(base, "sk-ant-dummy", provider="auto")
+    assert isinstance(anthropic_gen, AnthropicGenerator)
+
+    explicit = resolve_generator(
+        base, "custom-key", provider="openrouter", model="meta-llama/llama-3.3-70b-instruct:free"
+    )
+    assert isinstance(explicit, OpenAICompatibleGenerator)
+    assert explicit.base_url == "https://openrouter.ai/api/v1"
+    assert explicit.model == "meta-llama/llama-3.3-70b-instruct:free"
+
+    # Unknown prefix keeps the configured base generator unchanged when usable.
+    assert resolve_generator(base, "custom-key", provider=None, model=None) is base
+
+    # Unknown prefix with an unconfigured openai-compatible base raises InvalidApiKeyError.
+    unconfigured = OpenAICompatibleGenerator(model=None)
+    unconfigured.model = None
+    with pytest.raises(InvalidApiKeyError):
+        resolve_generator(unconfigured, "custom-key", provider="auto")

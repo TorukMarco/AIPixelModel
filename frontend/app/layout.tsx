@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AIPixelModel",
+  title: "Pixel Forge AI",
   description: "Genera pixel art con tu IA y descárgalo como PNG.",
 };
 

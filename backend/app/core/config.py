@@ -45,6 +45,9 @@ class Settings:
 
     max_prompt_chars: int = _int_env("MAX_PROMPT_CHARS", 1000)
     max_api_key_chars: int = 256
+    max_image_base64_chars: int = 65_536
+    max_manual_edits: int = 200
+    max_manual_edit_detail_chars: int = 200
     max_commands: int = _int_env("MAX_DRAW_COMMANDS", 512)
     max_polygon_points: int = 24
     max_cluster_points: int = 128

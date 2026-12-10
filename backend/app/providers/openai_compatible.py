@@ -29,7 +29,21 @@ class OpenAICompatibleGenerator(DrawingGenerator):
     ) -> None:
         self.model = model if model is not None else settings.ai_model
         self.base_url = (base_url or settings.openai_base_url).rstrip("/")
-        self._client = client or httpx.Client(timeout=settings.provider_timeout_seconds)
+        self._client = client
+
+    def _post_chat(self, api_key: str, body: dict[str, Any]) -> httpx.Response:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        url = f"{self.base_url}/chat/completions"
+        try:
+            if self._client is not None:
+                return self._client.post(url, headers=headers, json=body)
+            with httpx.Client(timeout=settings.provider_timeout_seconds) as client:
+                return client.post(url, headers=headers, json=body)
+        except httpx.HTTPError:
+            raise GeminiConnectionError() from None
 
     def generate(self, prompt: str, api_key: str, size: int | None = None) -> Drawing:
         if not self.model:
@@ -37,25 +51,18 @@ class OpenAICompatibleGenerator(DrawingGenerator):
                 "Falta AI_MODEL. Configura el ID exacto del modelo de texto a utilizar."
             )
 
-        try:
-            response = self._client.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": build_system_prompt(size)},
-                        {"role": "user", "content": prompt},
-                    ],
-                    "response_format": {"type": "json_object"},
-                    "temperature": 1.0,
-                },
-            )
-        except httpx.HTTPError:
-            raise GeminiConnectionError() from None
+        response = self._post_chat(
+            api_key,
+            {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": build_system_prompt(size)},
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 1.0,
+            },
+        )
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text)
@@ -84,25 +91,18 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         instruction = build_patch_user_prompt(
             prompt, build_patch_context(base, manual_edits), size
         )
-        try:
-            response = self._client.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": PATCH_SYSTEM_PROMPT},
-                        {"role": "user", "content": instruction},
-                    ],
-                    "response_format": {"type": "json_object"},
-                    "temperature": 1.0,
-                },
-            )
-        except httpx.HTTPError:
-            raise GeminiConnectionError() from None
+        response = self._post_chat(
+            api_key,
+            {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": PATCH_SYSTEM_PROMPT},
+                    {"role": "user", "content": instruction},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 1.0,
+            },
+        )
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text)

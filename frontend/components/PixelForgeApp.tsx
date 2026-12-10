@@ -1,36 +1,47 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import EditorToolbar from "@/components/EditorToolbar";
 import PixelCanvas from "@/components/PixelCanvas";
 import { generatePixelArt, modifyPixelArt, PixelForgeApiError } from "@/services/api";
 import type { GeneratedImage, Resolution } from "@/types";
-import { usePixelEditor } from "@/hooks/usePixelEditor";
+import { usePixelEditor, type ImageTransition } from "@/hooks/usePixelEditor";
+import { cloneEditorState, type EditorState } from "@/lib/pixelEditor";
+import { resolveSessionApiKey, shouldClearSessionKey } from "@/lib/sessionKey";
 
 const ZOOM_FOR_SIZE: Record<Resolution, number> = { 16: 16, 32: 8, 64: 4 };
+const MAX_DRAW_COMMANDS = 512;
+
+interface PreviousCanvasState {
+  image: GeneratedImage;
+  editorSnapshot: EditorState | null;
+}
 
 export default function PixelForgeApp() {
   const [apiKey, setApiKey] = useState("");
+  const [sessionKey, setSessionKey] = useState("");
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState<Resolution>(32);
   const [image, setImage] = useState<GeneratedImage | null>(null);
+  const [transition, setTransition] = useState<ImageTransition>({ kind: "create", seq: 0 });
+  const transitionSeq = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [patchPrompt, setPatchPrompt] = useState("");
   const [isPatching, setIsPatching] = useState(false);
-  const [previousImage, setPreviousImage] = useState<GeneratedImage | null>(null);
+  const [previousState, setPreviousState] = useState<PreviousCanvasState | null>(null);
 
   const [zoom, setZoom] = useState(8);
   const [grid, setGrid] = useState(true);
-  const editor = usePixelEditor(image);
+  const editor = usePixelEditor(image, transition);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isGenerating) return;
 
-    const key = apiKey.trim();
+    const key = resolveSessionApiKey(apiKey, sessionKey);
     const description = prompt.trim();
     if (!key) {
       setError("Introduce tu API key de IA.");
@@ -43,14 +54,24 @@ export default function PixelForgeApp() {
 
     setError(null);
     setIsGenerating(true);
-    setApiKey(""); // La clave no permanece visible tras enviarla.
+    setSessionKey(key);
+    setApiKey(""); // La clave no permanece visible tras enviarla; solo vive en memoria.
 
     try {
-      const result = await generatePixelArt({ api_key: key, prompt: description, size });
+      const result = await generatePixelArt({
+        api_key: key,
+        prompt: description,
+        size,
+      });
+      transitionSeq.current += 1;
+      setTransition({ kind: "create", seq: transitionSeq.current });
       setImage(result);
-      setPreviousImage(null);
+      setPreviousState(null);
       setZoom(ZOOM_FOR_SIZE[size]);
     } catch (caught) {
+      if (caught instanceof PixelForgeApiError && shouldClearSessionKey(caught.code)) {
+        setSessionKey("");
+      }
       setError(
         caught instanceof PixelForgeApiError || caught instanceof Error
           ? caught.message
@@ -65,10 +86,10 @@ export default function PixelForgeApp() {
     event.preventDefault();
     if (isPatching || !image) return;
 
-    const key = apiKey.trim();
+    const key = resolveSessionApiKey(apiKey, sessionKey);
     const instruction = patchPrompt.trim();
     if (!key) {
-      setError("Vuelve a pegar tu API key para aplicar la modificación.");
+      setError("Introduce tu API key de IA para aplicar la modificación.");
       return;
     }
     if (!instruction) {
@@ -81,8 +102,10 @@ export default function PixelForgeApp() {
       return;
     }
 
+    const prePatchSnapshot = editor.snapshotState();
     setError(null);
     setIsPatching(true);
+    setSessionKey(key);
     setApiKey("");
 
     try {
@@ -101,17 +124,30 @@ export default function PixelForgeApp() {
         size: image.width as Resolution,
       });
 
-      setPreviousImage({ ...image, image_base64: currentBase64 });
+      transitionSeq.current += 1;
+      setPreviousState({
+        image: { ...image, image_base64: currentBase64 },
+        editorSnapshot: prePatchSnapshot,
+      });
+      setTransition({
+        kind: "patch",
+        seq: transitionSeq.current,
+        appliedCommands: result.applied_commands,
+      });
       setImage({
         ...image,
         width: result.width,
         height: result.height,
-        commands: [...image.commands, ...result.applied_commands],
+        palette: result.palette ?? image.palette,
+        commands: [...image.commands, ...result.applied_commands].slice(-MAX_DRAW_COMMANDS),
         image_base64: result.image_base64,
         filename: result.filename,
       });
       setPatchPrompt("");
     } catch (caught) {
+      if (caught instanceof PixelForgeApiError && shouldClearSessionKey(caught.code)) {
+        setSessionKey("");
+      }
       setError(
         caught instanceof PixelForgeApiError || caught instanceof Error
           ? caught.message
@@ -144,7 +180,7 @@ export default function PixelForgeApp() {
     <main className="page">
       <section className="app-card" aria-labelledby="app-title">
         <header className="app-header">
-          <h1 id="app-title">AIPixelModel</h1>
+          <h1 id="app-title">Pixel Forge AI</h1>
           <p>Crea y edita pixel art ambiental con tu IA.</p>
         </header>
 
@@ -156,12 +192,32 @@ export default function PixelForgeApp() {
               type="password"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder="Pega aquí tu API key"
+              placeholder={
+                sessionKey
+                  ? "Clave activa en memoria (pega otra para cambiarla)"
+                  : "Pega aquí tu API key (Gemini, OpenAI, OpenRouter, Groq, Anthropic)"
+              }
               autoComplete="off"
               spellCheck={false}
               disabled={isGenerating || isPatching}
-              required
+              required={!sessionKey}
             />
+            {sessionKey && (
+              <div className="session-key-status">
+                <span>Clave activa solo en memoria para esta sesión</span>
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={isGenerating || isPatching}
+                  onClick={() => {
+                    setSessionKey("");
+                    setApiKey("");
+                  }}
+                >
+                  Olvidar clave
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -251,13 +307,23 @@ export default function PixelForgeApp() {
             </button>
           </form>
 
-          {previousImage && (
+          {previousState && (
             <button
               className="secondary-button"
               type="button"
               onClick={() => {
-                setImage(previousImage);
-                setPreviousImage(null);
+                transitionSeq.current += 1;
+                if (previousState.editorSnapshot) {
+                  setTransition({
+                    kind: "revert",
+                    seq: transitionSeq.current,
+                    snapshot: cloneEditorState(previousState.editorSnapshot),
+                  });
+                } else {
+                  setTransition({ kind: "create", seq: transitionSeq.current });
+                }
+                setImage(previousState.image);
+                setPreviousState(null);
                 setError(null);
               }}
             >

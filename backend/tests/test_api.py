@@ -200,6 +200,68 @@ def test_sdk_quota_error_is_mapped() -> None:
     assert isinstance(_translate_error(error), QuotaExceededError)
 
 
+def test_sdk_400_errors_are_classified_by_cause() -> None:
+    from app.core.errors import ModelUnavailableError
+
+    bad_key = genai_errors.APIError(400, {"error": {"message": "API key not valid"}})
+    bad_schema = genai_errors.APIError(400, {"error": {"message": "Invalid JSON schema"}})
+    bad_model = genai_errors.APIError(400, {"error": {"message": "Unsupported model"}})
+
+    assert isinstance(_translate_error(bad_key), InvalidApiKeyError)
+    assert isinstance(_translate_error(bad_schema), InvalidResponseError)
+    assert isinstance(_translate_error(bad_model), ModelUnavailableError)
+
+
+def test_gemini_handles_non_dict_response_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    from pydantic import BaseModel
+
+    class ParsedModel(BaseModel):
+        width: int = 16
+        height: int = 16
+        commands: list[dict] = [{"type": "pixel", "x": 1, "y": 2, "color": "#FF0000"}]
+
+    class PatchParsedModel(BaseModel):
+        commands: list[dict] = [{"type": "pixel", "x": 3, "y": 4, "color": "#00FF00"}]
+
+    responses: list[object] = []
+
+    class FakeResponse:
+        def __init__(self, parsed: object, text: str | None = None) -> None:
+            self.parsed = parsed
+            self.text = text
+
+    class FakeModels:
+        def generate_content(self, **_kwargs: object) -> object:
+            return responses.pop(0)
+
+    class FakeClient:
+        def __init__(self) -> None:
+            self.models = FakeModels()
+
+    monkeypatch.setattr("app.gemini.client.genai.Client", lambda api_key: FakeClient())
+    generator = GeminiDrawingGenerator()
+
+    # 1. Pydantic BaseModel in response.parsed works for both generate and generate_patch
+    responses.append(FakeResponse(ParsedModel()))
+    generated = generator.generate("un punto", SECRET)
+    assert generated.commands[0].x == 1  # type: ignore[union-attr]
+
+    responses.append(FakeResponse(PatchParsedModel()))
+    patched = generator.generate_patch("añade otro", SECRET, generated, [])
+    assert patched.commands[0].x == 3  # type: ignore[union-attr]
+
+    # 2. Unexpected list in parsed falls back to response.text when valid
+    responses.append(FakeResponse(["unexpected"], text=json.dumps(drawing_payload())))
+    fallback = generator.generate("un punto", SECRET)
+    assert fallback.width == 16
+
+    # 3. Unexpected non-dict without valid text raises InvalidResponseError cleanly
+    responses.append(FakeResponse(["unexpected"], text=None))
+    with pytest.raises(InvalidResponseError):
+        generator.generate_patch("añade otro", SECRET, generated, [])
+
+
 def test_generator_is_injectable() -> None:
     assert hasattr(FakeGenerator, "generate")
     assert callable(get_generator)
@@ -281,3 +343,91 @@ def test_modify_rejects_image_with_wrong_resolution() -> None:
     with client() as http:
         response = http.post("/api/modify", json=_modify_body(render(other), drawing))
     assert response.status_code == 400
+
+
+def test_modify_returns_extended_palette_and_handles_accumulated_commands() -> None:
+    many_commands = [
+        {"type": "pixel", "x": i % 16, "y": (i // 16) % 16, "color": "#FF0000"}
+        for i in range(512)
+    ]
+    drawing = validate_drawing(
+        drawing_payload(palette=["#FF0000"], commands=many_commands)
+    )
+    edited = render(drawing)
+
+    class PalettePatchGenerator:
+        def generate(self, prompt: str, api_key: str, size: int | None = None):
+            raise AssertionError("not used")
+
+        def generate_patch(self, prompt, api_key, base, manual_edits, size=None):
+            from app.commands.validator import validate_patch
+
+            return validate_patch(
+                {"commands": [{"type": "pixel", "x": 10, "y": 10, "color": "#00FF00"}]},
+                base=base,
+                expected_size=size,
+            )
+
+    app.dependency_overrides[get_generator] = lambda: PalettePatchGenerator()
+    body = _modify_body(edited, drawing, prompt="añade un punto verde")
+    # Simulate a client sending > 512 accumulated commands from previous patches.
+    body["drawing"]["commands"].append(
+        {"type": "pixel", "x": 1, "y": 1, "color": "#FF0000"}
+    )
+
+    with client() as http:
+        response = http.post("/api/modify", json=body)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["palette"] == ["#FF0000", "#00FF00"]
+    assert data["applied_commands"][0]["color"] == "#00FF00"
+
+
+def test_modify_rejects_oversized_inputs_and_png_without_leaking_secret() -> None:
+    drawing = validate_drawing(drawing_payload())
+    base_body = _modify_body(render(drawing), drawing)
+
+    oversized_b64 = dict(base_body, image_base64="A" * 70_000)
+    too_many_edits = dict(
+        base_body,
+        manual_edits=[{"tool": "pencil", "x": 0, "y": 0} for _ in range(201)],
+    )
+    nested_edit = dict(
+        base_body,
+        manual_edits=[{"tool": "pencil", "nested": {"evil": 1}}],
+    )
+    oversized_png = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    oversized_png_body = dict(base_body, image_base64=encode_png_base64(oversized_png))
+
+    with client() as http:
+        for bad_body in (oversized_b64, too_many_edits, nested_edit, oversized_png_body):
+            res = http.post("/api/modify", json=bad_body)
+            assert res.status_code == 400
+            assert SECRET not in res.text
+            assert "input" not in res.text
+
+
+def test_generate_and_modify_accept_optional_provider_and_model() -> None:
+    fake = FakeGenerator()
+    app.dependency_overrides[get_generator] = lambda: fake
+
+    with client() as http:
+        gen = http.post(
+            "/api/generate",
+            json={
+                "api_key": SECRET,
+                "prompt": "una roca",
+                "size": 16,
+                "provider": "auto",
+                "model": "  ",
+            },
+        )
+        assert gen.status_code == 200
+
+        drawing = validate_drawing(drawing_payload())
+        mod_body = _modify_body(render(drawing), drawing)
+        mod_body["provider"] = "openrouter"
+        mod_body["model"] = "openai/gpt-4o-mini"
+        mod = http.post("/api/modify", json=mod_body)
+        assert mod.status_code == 200

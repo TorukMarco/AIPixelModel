@@ -1,9 +1,20 @@
 export type Resolution = 16 | 32 | 64;
 
+export type ProviderChoice =
+  | "auto"
+  | "gemini"
+  | "openai"
+  | "openrouter"
+  | "groq"
+  | "anthropic"
+  | "openai-compatible";
+
 export interface GenerateRequest {
   api_key: string;
   prompt: string;
   size?: Resolution | null;
+  provider?: ProviderChoice;
+  model?: string;
 }
 
 export interface GeneratedImage {
@@ -31,11 +42,14 @@ export interface ModifyRequest {
   image_base64: string;
   manual_edits: ManualEdit[];
   size?: Resolution | null;
+  provider?: ProviderChoice;
+  model?: string;
 }
 
 export interface ModifyResponse {
   width: number;
   height: number;
+  palette?: string[] | null;
   applied_commands: Record<string, unknown>[];
   image_base64: string;
   mime_type: string;

@@ -64,6 +64,17 @@ export function pickColor(state: EditorState, x: number, y: number): string | nu
   return rgbaToHex(pixel[0], pixel[1], pixel[2]);
 }
 
+export function cloneEditorState(state: EditorState): EditorState {
+  return {
+    width: state.width,
+    height: state.height,
+    pixels: new Uint8ClampedArray(state.pixels),
+    past: state.past.map((snapshot) => new Uint8ClampedArray(snapshot)),
+    future: state.future.map((snapshot) => new Uint8ClampedArray(snapshot)),
+    manualEdits: state.manualEdits.map((entry) => ({ ...entry })),
+  };
+}
+
 /** Apply a tool to a real RGBA pixel, recording undo/redo and manual edits. */
 export function applyTool(
   state: EditorState,
@@ -75,9 +86,18 @@ export function applyTool(
   if (!inside(state, x, y)) return state;
   if (tool === "picker") return state;
 
-  const pixels = new Uint8ClampedArray(state.pixels);
   const i = offset(state, x, y);
   const [r, g, b, a] = tool === "eraser" ? [0, 0, 0, 0] : hexToRgba(color);
+  if (
+    state.pixels[i] === r &&
+    state.pixels[i + 1] === g &&
+    state.pixels[i + 2] === b &&
+    state.pixels[i + 3] === a
+  ) {
+    return state;
+  }
+
+  const pixels = new Uint8ClampedArray(state.pixels);
   pixels[i] = r;
   pixels[i + 1] = g;
   pixels[i + 2] = b;
@@ -137,4 +157,19 @@ export function withPatchContext(
       detail: `Modificación por IA con ${appliedCommands.length} comandos`,
     },
   ].slice(-MAX_MANUAL_EDITS);
+}
+
+/** Apply an AI patch result while preserving undo/redo history and manual edits. */
+export function applyAiPatch(
+  state: EditorState,
+  newPixels: Uint8ClampedArray,
+  appliedCommands: Record<string, unknown>[],
+): EditorState {
+  return {
+    ...state,
+    pixels: new Uint8ClampedArray(newPixels),
+    past: [...state.past, new Uint8ClampedArray(state.pixels)].slice(-MAX_HISTORY),
+    future: [],
+    manualEdits: withPatchContext(state.manualEdits, appliedCommands),
+  };
 }

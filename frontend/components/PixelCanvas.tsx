@@ -20,6 +20,7 @@ export default function PixelCanvas({
   onPointer,
 }: PixelCanvasProps) {
   const drawing = useRef(false);
+  const lastPoint = useRef<{ x: number; y: number } | null>(null);
 
   if (!image) {
     return (
@@ -47,18 +48,28 @@ export default function PixelCanvas({
       // Synthetic pointers do not have a capture target; editing still works.
     }
     drawing.current = true;
-    const { x, y } = coordinates(event);
-    onPointer(x, y);
+    const point = coordinates(event);
+    lastPoint.current = point;
+    onPointer(point.x, point.y);
   }
 
   function handleMove(event: PointerEvent<HTMLCanvasElement>) {
     if (!drawing.current) return;
-    const { x, y } = coordinates(event);
-    onPointer(x, y);
+    const point = coordinates(event);
+    if (
+      lastPoint.current &&
+      lastPoint.current.x === point.x &&
+      lastPoint.current.y === point.y
+    ) {
+      return;
+    }
+    lastPoint.current = point;
+    onPointer(point.x, point.y);
   }
 
   function handleUp(event: PointerEvent<HTMLCanvasElement>) {
     drawing.current = false;
+    lastPoint.current = null;
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
