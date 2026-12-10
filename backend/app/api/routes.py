@@ -7,20 +7,32 @@ from PIL import Image, UnidentifiedImageError
 
 from app.api.schemas import (
     ComposeRequest,
+    ExtractRequest,
+    ExtractResponse,
     GenerateRequest,
     GenerateResponse,
     HealthResponse,
     ModifyRequest,
     ModifyResponse,
+    RateRequest,
 )
 from app.commands.models import Drawing
-from app.commands.validator import validate_drawing_context
+from app.commands.validator import validate_drawing, validate_drawing_context
 from app.core.errors import (
     AppError,
     CommandValidationError,
     InvalidRequestError,
     PatternNotFoundError,
     RenderError,
+)
+from app.learning_engine import (
+    LearningEvent,
+    LearningLog,
+    LearningSource,
+    LearningStatus,
+    LearningStoreError,
+    default_learning_root,
+    extract_pattern,
 )
 from app.pattern_engine import (
     CompositionError,
@@ -44,6 +56,11 @@ router = APIRouter(prefix="/api")
 def get_pattern_store() -> PatternStore:
     """Pattern library rooted at backend/data/patterns (overridable in tests)."""
     return PatternStore(default_patterns_root())
+
+
+def get_learning_log() -> LearningLog:
+    """Append-only learning log rooted at backend/data/learning (overridable in tests)."""
+    return LearningLog(default_learning_root())
 
 
 def _drawing_response(drawing: Drawing, image: Image.Image) -> GenerateResponse:
@@ -253,3 +270,104 @@ def compose_patterns(
 
     image = _render_or_raise(drawing)
     return _drawing_response(drawing, image)
+
+
+# -- Learning Engine (FASE 3) ----------------------------------------------
+
+
+@router.post("/learning/events", response_model=LearningEvent, status_code=201)
+def create_learning_event(
+    event: LearningEvent,
+    log: LearningLog = Depends(get_learning_log),
+) -> LearningEvent:
+    try:
+        return log.append(event)
+    except OSError:
+        raise AppError("No se pudo guardar el evento de aprendizaje.") from None
+
+
+@router.get("/learning/events", response_model=list[LearningEvent])
+def list_learning_events(
+    source: LearningSource | None = None,
+    status: LearningStatus | None = None,
+    pattern_id: str | None = None,
+    limit: int = Query(default=50, ge=1, le=500),
+    log: LearningLog = Depends(get_learning_log),
+) -> list[LearningEvent]:
+    try:
+        return log.list(source=source, status=status, pattern_id=pattern_id, limit=limit)
+    except LearningStoreError as exc:
+        raise AppError(str(exc)) from None
+
+
+@router.post("/learning/extract", response_model=ExtractResponse, status_code=201)
+def extract_pattern_endpoint(
+    request: ExtractRequest,
+    store: PatternStore = Depends(get_pattern_store),
+    log: LearningLog = Depends(get_learning_log),
+) -> ExtractResponse:
+    try:
+        drawing = validate_drawing(request.drawing.model_dump(mode="json"))
+    except CommandValidationError:
+        raise  # 422 invalid_commands: the drawing itself is illegal.
+
+    if store.get(request.id) is not None:
+        raise InvalidRequestError(
+            f"Ya existe un patrón con el id '{request.id}'; usa otro id para extraer."
+        )
+
+    pattern = extract_pattern(drawing, request.id, request.category, request.tags)
+    try:
+        store.save(pattern)
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+
+    event = LearningEvent(
+        source=request.source,
+        status="pending",
+        pattern_id=pattern.id,
+        notes=request.notes,
+    )
+    try:
+        log.append(event)
+    except OSError:
+        raise AppError("No se pudo guardar el evento de aprendizaje.") from None
+    return ExtractResponse(pattern=pattern, event=event)
+
+
+@router.post(
+    "/learning/patterns/{pattern_id}/rate",
+    response_model=LearningEvent,
+    status_code=201,
+)
+def rate_pattern(
+    pattern_id: str,
+    request: RateRequest,
+    store: PatternStore = Depends(get_pattern_store),
+    log: LearningLog = Depends(get_learning_log),
+) -> LearningEvent:
+    try:
+        pattern = store.get(pattern_id)
+    except PatternStoreError as exc:
+        raise InvalidRequestError(str(exc)) from None
+    if pattern is None:
+        raise PatternNotFoundError(f"No existe el patrón '{pattern_id}'.")
+
+    event = LearningEvent(
+        source="rating",
+        status=request.status,
+        pattern_id=pattern_id,
+        pattern=pattern,  # full copy: rejected patterns stay reimportable
+        notes=request.notes,
+    )
+    try:
+        log.append(event)
+    except OSError:
+        raise AppError("No se pudo guardar el evento de aprendizaje.") from None
+
+    if request.status == "rejected":
+        try:
+            store.delete(pattern_id)
+        except PatternStoreError as exc:
+            raise AppError(str(exc)) from None
+    return event

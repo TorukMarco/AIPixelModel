@@ -11,23 +11,29 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
 - **FASE 1 (Pattern Engine): completada y commiteada** en
   `d2c300a` (rama `feature/pattern-engine`): `backend/app/pattern_engine/`
   (models, store, search, compose) + 33 pruebas.
-- **FASE 2 (Composición): completada, SIN commitear** (pendiente de
-  autorización): endpoints `/api/patterns` (POST/GET/GET{id}/DELETE),
+- **FASE 2 (Composición): completada y commiteada** en `e174409`:
+  endpoints `/api/patterns` (POST/GET/GET{id}/DELETE),
   `POST /api/patterns/compose`, fallback local opt-in en `/api/generate`
   (`fallback: "local"`), CORS + DELETE, `instantiate_centered`. 15 pruebas
   nuevas. Bugs reales encontrados y corregidos: `dy` ignorado en escalado y
   query `Literal` sin coerción (con prueba de regresión).
+- **FASE 3 (Learning Engine): completada, SIN commitear** (pendiente de
+  autorización): módulo `backend/app/learning_engine/` (models, store JSONL
+  append-only, extraction), endpoints `POST/GET /api/learning/events`,
+  `POST /api/learning/extract`, `POST /api/learning/patterns/{id}/rate`
+  (rechazo retira de la biblioteca conservando copia íntegra reimportable).
+  25 pruebas nuevas.
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
-  `a6f9cad` → `6322b46` → `d2c300a`).
-- Estado verificado 2026-12-10: backend **190 passed**, frontend **11
+  `a6f9cad` → `6322b46` → `d2c300a` → `e174409`).
+- Estado verificado 2026-12-10: backend **215 passed**, frontend **11
   passed**, typecheck y build **exit 0**.
-- **Siguiente paso:** FASE 3 — Learning Engine (registrar correcciones,
-  extraer patrones, sistema de valoración aceptado/rechazado/pendiente),
-  previo diseño y aprobación del usuario.
-- **Pendiente de autorización:** commit de la FASE 2.
+- **Siguiente paso:** FASE 4 — integración con proveedores (verificación de
+  clave con peticiones de texto separadas de la generación; composición
+  interpretando el texto), previo diseño y aprobación del usuario.
+- **Pendiente de autorización:** commit de la FASE 3.
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 

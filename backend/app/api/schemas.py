@@ -6,7 +6,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.commands.models import Drawing
 from app.core.config import settings
+from app.learning_engine.models import LearningEvent, LearningInputSource
+from app.pattern_engine.models import PATTERN_ID_PATTERN, Pattern, PatternCategory
 
 ProviderChoice = Literal[
     "auto",
@@ -133,3 +136,42 @@ class ComposeItem(BaseModel):
 class ComposeRequest(BaseModel):
     patterns: list[ComposeItem] = Field(min_length=1, max_length=32)
     size: Literal[16, 32, 64]
+
+
+class ExtractRequest(BaseModel):
+    """Turn an existing drawing into a candidate pattern (FASE 3)."""
+
+    drawing: Drawing
+    id: str = Field(min_length=1, max_length=64, pattern=PATTERN_ID_PATTERN)
+    category: PatternCategory
+    tags: list[str] = Field(min_length=1, max_length=16)
+    source: LearningInputSource = "reference"
+    notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _strip_notes(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
+
+
+class ExtractResponse(BaseModel):
+    pattern: Pattern
+    event: LearningEvent
+
+
+class RateRequest(BaseModel):
+    """Accept or reject a stored pattern; rejection keeps a copy in the log."""
+
+    status: Literal["accepted", "rejected"]
+    notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _strip_notes(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
