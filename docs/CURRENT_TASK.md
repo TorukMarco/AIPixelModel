@@ -23,24 +23,34 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   `POST /api/learning/extract`, `POST /api/learning/patterns/{id}/rate`
   (rechazo retira de la biblioteca conservando copia íntegra reimportable).
   25 pruebas nuevas.
-- **FASE 4 (Integración con proveedores): completada, SIN commitear**
-  (pendiente de autorización): `app/providers/verification.py`
-  (verificación de clave con petición de texto, separada de la generación),
-  `POST /api/keys/verify`, `POST /api/patterns/from-text`,
-  `pack_patterns()` (mosaico determinista), fallback local multi-patrón en
-  `/api/generate` y modo local sin API key con `fallback: "local"` (sin
-  `fallback` la clave sigue obligatoria). 16 pruebas nuevas.
+- **FASE 4 (Integración con proveedores): completada y commiteada** en
+  `cb2badb`: `app/providers/verification.py` (verificación de clave con
+  petición de texto, separada de la generación), `POST /api/keys/verify`,
+  `POST /api/patterns/from-text`, `pack_patterns()` (mosaico determinista),
+  fallback local multi-patrón en `/api/generate` y modo local sin API key con
+  `fallback: "local"` (sin `fallback` la clave sigue obligatoria).
+  16 pruebas nuevas.
+- **FASE 5 (UX + evaluación): completada, SIN commitear** (pendiente de
+  autorización): paneles `LibraryPanel` y `LearningPanel` en el frontend
+  (buscar/previsualizar/guardar/borrar/aceptar/rechazar patrones, componer
+  desde texto, verificar clave, extraer, historial filtrable, reimportar),
+  lógica pura en `frontend/lib/library.ts` + 11 pruebas Vitest, y script
+  `backend/scripts/eval_quality.py` (FASE 5b, requiere `--confirm`, sin
+  ejecución en pruebas) documentado en `docs/ART_EVALUATION.md`.
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
-  `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b`).
-- Estado verificado 2026-12-10: backend **231 passed**, frontend **11
+  `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb`).
+- Estado verificado 2026-12-10: backend **231 passed**, frontend **22
   passed**, typecheck y build **exit 0**.
-- **Siguiente paso:** FASE 5 — UX (paneles de Biblioteca y Aprendizaje en el
-  frontend) y evaluación de calidad con imágenes de referencia, previo diseño
-  y aprobación del usuario.
-- **Pendiente de autorización:** commit de la FASE 4.
+- **Las cinco fases del prompt maestro están completas.** Siguiente paso
+  cuando el usuario lo indique: commit de la FASE 5, pruebas manuales en el
+  navegador (instrucciones en el informe de entrega) y, si se autoriza, la
+  evaluación artística real con `backend/scripts/eval_quality.py`.
+- **Pendiente de autorización:** commit de la FASE 5 (y cualquier push).
+- **Pendiente desde 0.2:** evaluación artística con proveedor real
+  (`docs/ART_EVALUATION.md`).
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 

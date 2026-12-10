@@ -3,6 +3,8 @@
 import { useRef, useState, type FormEvent } from "react";
 
 import EditorToolbar from "@/components/EditorToolbar";
+import LearningPanel from "@/components/LearningPanel";
+import LibraryPanel from "@/components/LibraryPanel";
 import PixelCanvas from "@/components/PixelCanvas";
 import { generatePixelArt, modifyPixelArt, PixelForgeApiError } from "@/services/api";
 import type { GeneratedImage, Resolution } from "@/types";
@@ -35,7 +37,18 @@ export default function PixelForgeApp() {
 
   const [zoom, setZoom] = useState(8);
   const [grid, setGrid] = useState(true);
+  const [libraryToken, setLibraryToken] = useState(0);
   const editor = usePixelEditor(image, transition);
+
+  /** Load a locally composed image (from-text) into the canvas, like "Crear". */
+  function applyExternalImage(result: GeneratedImage) {
+    transitionSeq.current += 1;
+    setTransition({ kind: "create", seq: transitionSeq.current });
+    setImage(result);
+    setPreviousState(null);
+    setZoom(ZOOM_FOR_SIZE[result.width as Resolution] ?? 8);
+    setError(null);
+  }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -347,6 +360,20 @@ export default function PixelForgeApp() {
           )}
         </div>
       </section>
+
+      <div className="side-panels">
+        <LibraryPanel
+          currentImage={image}
+          promptSuggestion={prompt}
+          refreshToken={libraryToken}
+          onImageLoaded={applyExternalImage}
+        />
+        <LearningPanel
+          currentImage={image}
+          promptSuggestion={prompt}
+          onLibraryChanged={() => setLibraryToken((token) => token + 1)}
+        />
+      </div>
     </main>
   );
 }

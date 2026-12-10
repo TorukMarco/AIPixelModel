@@ -68,7 +68,19 @@ Esto demuestra que 0.2 es funcional y editable; **no sustituye la evaluación ar
 ## Cómo completar la evaluación
 
 1. Arrancar backend con la configuración del proveedor y una clave real.
-2. Generar las cinco instrucciones en las tres resoluciones.
+2. Generar las cinco instrucciones en las tres resoluciones. Puede usarse el
+   script local `backend/scripts/eval_quality.py` (FASE 5b), que produce los
+   PNG y los comandos en `docs/evaluation/` con la tabla pendiente de rellenar:
+
+   ```powershell
+   cd backend
+   python scripts/eval_quality.py --confirm --api-key TU_CLAVE
+   # o con la variable de entorno PIXEL_EVAL_API_KEY
+   ```
+
+   El script **requiere `--confirm`** (gasta cuota real), nunca guarda ni
+   imprime la clave, y **no se ejecuta en las pruebas**. Solo genera
+   materiales: no valida calidad por sí mismo.
 3. Capturar capturas de pantalla y rellenar la tabla anterior con observaciones reales.
 4. Comparar con el mismo prompt en el tag `v0.1.0-mvp`.
 5. Registrar aquí los resultados; no marcar la mejora artística como verificada sin evidencia.

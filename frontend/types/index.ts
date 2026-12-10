@@ -72,3 +72,93 @@ export interface ManualEdit {
   color?: string;
   detail: string;
 }
+
+// -- Pattern Engine (FASE 5a) ------------------------------------------------
+
+export type PatternCategory =
+  | "silhouette"
+  | "character"
+  | "head_face"
+  | "eyes_expression"
+  | "limbs"
+  | "object"
+  | "weapon_tool"
+  | "vegetation"
+  | "terrain"
+  | "texture"
+  | "shading_lighting"
+  | "palette"
+  | "cluster";
+
+export type PatternOrigin = "manual" | "imported" | "extracted" | "generated";
+
+export interface Pattern {
+  id: string;
+  category: PatternCategory;
+  resolutions: Resolution[];
+  palette: string[] | null;
+  structure: {
+    size: Resolution;
+    commands: Record<string, unknown>[];
+  };
+  tags: string[];
+  version: number;
+  origin: PatternOrigin;
+  quality_estimated: number;
+}
+
+// -- Learning Engine (FASE 5a) ----------------------------------------------
+
+export type LearningSource =
+  | "manual_edit"
+  | "reference"
+  | "generated"
+  | "correction"
+  | "rating";
+
+export type LearningStatus = "accepted" | "rejected" | "pending";
+
+export interface LearningEvent {
+  id: string;
+  source: LearningSource;
+  status: LearningStatus;
+  pattern_id: string | null;
+  pattern: Pattern | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface ExtractRequest {
+  drawing: {
+    width: number;
+    height: number;
+    background: string | null;
+    palette: string[] | null;
+    commands: Record<string, unknown>[];
+  };
+  id: string;
+  category: PatternCategory;
+  tags: string[];
+  source?: Exclude<LearningSource, "rating">;
+  notes?: string;
+}
+
+export interface ExtractResponse {
+  pattern: Pattern;
+  event: LearningEvent;
+}
+
+// -- Provider integration (FASE 5a) ------------------------------------------
+
+export interface KeyVerification {
+  valid: boolean;
+  provider: string;
+  model: string;
+  message: string;
+}
+
+export interface FromTextRequest {
+  prompt: string;
+  size?: Resolution;
+  max_patterns?: number;
+}
