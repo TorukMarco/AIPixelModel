@@ -171,6 +171,17 @@ class ExtractResponse(BaseModel):
     event: LearningEvent
 
 
+class PatternSaved(Pattern):
+    """Pattern echoed on save plus advisory quality warnings (FASE 7B).
+
+    Warnings are diagnostic only: they never block a save. GET responses keep
+    returning the plain Pattern shape, so the extra field is exclusive to the
+    save response.
+    """
+
+    quality_warnings: list[str] = Field(default_factory=list)
+
+
 class RateRequest(BaseModel):
     """Accept or reject a stored pattern; rejection keeps a copy in the log."""
 

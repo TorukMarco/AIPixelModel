@@ -17,6 +17,7 @@ from app.api.schemas import (
     HealthResponse,
     ModifyRequest,
     ModifyResponse,
+    PatternSaved,
     RateRequest,
     VerifyKeyRequest,
 )
@@ -50,6 +51,7 @@ from app.pattern_engine import (
     instantiate_centered,
     pack_patterns,
 )
+from app.pattern_engine.quality import analyze_pattern
 from app.pattern_engine.store import default_patterns_root
 from app.providers.base import DrawingGenerator
 from app.providers.factory import get_generator, resolve_generator
@@ -229,16 +231,19 @@ def modify(
 # -- Pattern library (FASE 2) ------------------------------------------------
 
 
-@router.post("/patterns", response_model=Pattern, status_code=201)
+@router.post("/patterns", response_model=PatternSaved, status_code=201)
 def save_pattern(
     pattern: Pattern,
     store: PatternStore = Depends(get_pattern_store),
-) -> Pattern:
+) -> PatternSaved:
     try:
         store.save(pattern)
     except PatternStoreError as exc:
         raise InvalidRequestError(str(exc)) from None
-    return pattern
+    # Advisory only (FASE 7B): quality findings never block a save.
+    return PatternSaved(
+        **pattern.model_dump(), quality_warnings=analyze_pattern(pattern)
+    )
 
 
 @router.get("/patterns", response_model=list[Pattern])

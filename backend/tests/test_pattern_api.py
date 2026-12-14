@@ -62,7 +62,15 @@ def test_save_pattern_returns_201_and_get_roundtrips(client: TestClient) -> None
 
     fetched = client.get("/api/patterns/vegetation-tree-oak")
     assert fetched.status_code == 200
-    assert fetched.json() == created.json()
+    # The save response adds the advisory quality_warnings field (FASE 7B);
+    # GET keeps the plain Pattern shape.
+    created_body = {
+        key: value
+        for key, value in created.json().items()
+        if key != "quality_warnings"
+    }
+    assert fetched.json() == created_body
+    assert created.json()["quality_warnings"] == []
 
 
 def test_save_invalid_pattern_returns_400_error_shape(client: TestClient) -> None:
