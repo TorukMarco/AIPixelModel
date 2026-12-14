@@ -62,31 +62,44 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   `docs/ART_EVALUATION.md` **no se tocaron**: se documentó su incompatibilidad
   con el modo local. Propuesta FASE 7B registrada en el informe (B1
   normalizar paleta, B2 audit al guardar, B3 puente skill→app, B4 evaluación
-  real con clave). **Sin push** de `64480ec`.
+  real con clave). Commits `64480ec` y `bc2d0db` pushados tras autorización.
+- **FASE 7B (B1 + B2): completada y commiteada** en `898ee4e` (código) +
+  commit de documentación de esta misma actualización. **B1:** los3
+  patrones de `backend/data/patterns/` normalizados a `forge40` con paleta
+  declarada (respaldo en `patterns-backup-2026-12-13-b1/`; `index.json` no
+  cambia porque no contiene colores); verificado en vivo: la salida local de
+  `/api/generate` ahora da **7/7 PASS** en `audit` (antes6/7 con
+  `palette drift` FAIL). **B2:** módulo
+  `backend/app/pattern_engine/quality.py` + campo `quality_warnings` en la
+  respuesta de `POST /api/patterns` (advisory, nunca bloquea; avisos de
+  deriva, >16 colores y píxeles aislados >2%); la deriva con paleta
+  declarada ya la rechazaba `validate_drawing` (400), documentado en los
+  tests.9 pruebas nuevas: **240 backend +22 frontend =262**, typecheck y
+  build exit 0. En vivo:201+aviso con píxel aislado,400 con deriva, `GET`
+  sin el campo nuevo.
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
   `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb` →
-  `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec`).
-- **HEAD local `64480ec`,1 por delante de `origin/feature/pattern-engine`**
-  (`88f44b1` es el HEAD remoto). El commit `64480ec` **no está pushado**:
-  el push sigue pendiente de autorización explícita. No se ha hecho ningún
-  merge.
-- Estado verificado 2026-12-10 (tras el fix): backend **231 passed**,
-  frontend **22 passed**, typecheck y build **exit 0**. En la FASE 6B se
-  repitió la misma verificación completa; la FASE 7A no tocó código.
-- **Las cinco fases del prompt maestro están completas; FASE 6B y 7A
-  completadas localmente.** Siguiente paso cuando el usuario lo indique:
-  aprobar una de las opciones B1–B4 de `docs/LOCAL_ART_BENCHMARK.md`
-  (B1 = normalizar paleta de patrones, recomendada) o la evaluación artística
-  real con `backend/scripts/eval_quality.py` (gasta cuota, requiere clave
-  nueva).
+  `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec` → `bc2d0db` → `898ee4e`).
+- **HEAD local: `898ee4e` + el commit de documentación de esta misma
+  actualización** (2 por delante de `origin/feature/pattern-engine`, cuyo
+  HEAD es `bc2d0db`: `64480ec` y `bc2d0db` se **pusharon con autorización
+  explícita**). El push de la FASE 7B sigue **pendiente de autorización**.
+  No se ha hecho ningún merge.
+- Estado verificado 2026-12-13 (tras la FASE 7B): backend **240 passed**,
+  frontend **22 passed**, typecheck y build **exit 0**. En la FASE 6B fue
+ 231 +22 con la misma verificación; la FASE 7A no tocó código.
+- **FASE 6B,7A y7B completadas.** Siguiente paso cuando el usuario lo
+  indique: B3 (puente skill→app, importar assets de `pixel-art-forge` como
+  patrones), B4 (evaluación real con clave nueva, gasta cuota) o merge.
 - **`backend/data/` está protegida** desde la FASE 6B (`.gitignore:17`); sus
-  contenidos (patrones, `events.jsonl` y `benchmark-7a/`) nunca se trackean.
-- **Pendiente de autorización:** el push de `64480ec`, cualquier merge
-  (`master`/`recovery/0.2`) y el push de `recovery/0.2`, que sigue en
-  `a6f9cad`.
+  contenidos (patrones, `events.jsonl`, `benchmark-7a/` y el respaldo
+  `patterns-backup-2026-12-13-b1/`) nunca se trackean.
+- **Pendiente de autorización:** el push de la FASE 7B (`898ee4e` + commit
+  de docs), cualquier merge (`master`/`recovery/0.2`) y el push de
+  `recovery/0.2`, que sigue en `a6f9cad`.
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 

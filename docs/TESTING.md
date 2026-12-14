@@ -34,9 +34,9 @@ npx vitest run tests/library.test.ts
 
 | Conjunto | Ficheros | Pruebas |
 |---|---|---|
-| Backend | 8 | **231** |
+| Backend | 9 | **240** |
 | Frontend | 3 | **22** |
-| **Total** | 11 | **253** |
+| **Total** | 12 | **262** |
 
 Reparto backend por fichero (colección real, incluye parametrizaciones):
 
@@ -50,6 +50,7 @@ Reparto backend por fichero (colección real, incluye parametrizaciones):
 | `test_renderer.py` | 16 |
 | `test_provider_integration.py` | 16 |
 | `test_pattern_api.py` | 15 |
+| `test_pattern_quality.py` | 9 |
 
 Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
 `sessionKey.test.ts` 2.
@@ -137,6 +138,17 @@ Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
   también cuando no hay patrón coincidente.
 - `instantiate_centered` deja el contenido dentro del lienzo.
 
+`backend/tests/test_pattern_quality.py` (calidad advisory al guardar, 9 pruebas)
+
+- Análisis unitario: patrón limpio sin avisos; deriva de paleta reportada con
+  el color exacto; sin paleta declarada no se evalúa la deriva; píxeles
+  aislados por encima del 2%; más de 16 colores; helpers de colores usados y
+  píxeles aislados sobre el renderer real.
+- API: `POST /api/patterns` devuelve `quality_warnings` (vacío en patrón
+  limpio), el `GET` correspondiente **no** incluye ese campo, los píxeles
+  aislados avisan sin bloquear el guardado, y la deriva con paleta declarada
+  la rechaza la puerta DSL existente (400 `invalid_request`).
+
 `backend/tests/test_learning_engine.py` (Learning Engine, 25 pruebas)
 
 - Modelo de evento: id y marca de tiempo automáticos, rechazo de origen o
@@ -204,10 +216,10 @@ localización y marca de reimportable solo en eventos rechazados con copia
 completa.
 
 Resultado verificado el **2026-12-13** sobre `feature/pattern-engine`
-(commit `88f44b1`): **231 pruebas backend + 22 pruebas frontend = 253
+(tras la FASE 7B): **240 pruebas backend + 22 pruebas frontend = 262
 pruebas** pasan; `npm run typecheck` sin errores y `npm run build`
 completado correctamente. La base 0.2 (`dc02f6e`) tenía 122 + 6; el resto se
-añadió en las FASES 1–5.
+añadió en las FASES 1–5 y en la FASE 7B.
 
 Recuerda: estas pruebas usan un proveedor simulado y **no validan la calidad
 artística** (ver `docs/ART_EVALUATION.md`).

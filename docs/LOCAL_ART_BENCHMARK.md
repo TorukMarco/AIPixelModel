@@ -177,18 +177,36 @@ propiedad del archivo. **Organización de recursos propuesta** (para la FASE
 propia del juego (por ejemplo `assets/sprites/`), importación con filtro
 `Nearest` y sin reescalado automático.
 
-## PASO 6 — Propuesta FASE 7B (pendiente de aprobación)
+## PASO 6 — Propuesta FASE 7B
 
-En orden de prioridad; ninguna ejecutada todavía:
+**Estado (2026-12-13): B1 y B2 ejecutadas y verificadas** (commit
+correspondiente). B3 y B4 siguen pendientes de aprobación.
 
-1. **B1 — Normalizar la paleta de los patrones almacenados** (arregla el
-   `palette drift` detectado): pasar los patrones de `backend/data/patterns/`
-   por `snap --palette forge40` (o la paleta que el usuario elija) y
-   regenerar `index.json`. Riesgo bajo, local, sin tocar lógica.
-2. **B2 — `audit` como control de calidad al guardar patrones:** validar con
-   `pixel_forge.py audit` (o una comprobación equivalente en Python) antes de
-   aceptar un patrón vía `POST /api/patterns`, avisando de deriva de paleta y
-   píxeles aislados. Convertiría el hallazgo de esta fase en guarda permanente.
+1. **B1 — Normalizar la paleta de los patrones almacenados: COMPLETADA.**
+   Los3 patrones de `backend/data/patterns/` pasaron por mapeo a la paleta
+   `forge40` (colores de comando y paleta declarada; respaldo previo en
+   `backend/data/patterns-backup-2026-12-13-b1/`). Resultado: `#7a4a24` →
+   `#6b3f28`, `#3fa34d` → `#64a03c`, paleta declarada en los3 (antes
+   `null`) y validados con el modelo real `Pattern`. `index.json` no
+   requirió regeneración: no contiene colores. **Verificado en vivo:**
+   `POST /api/generate` con `fallback:"local"` → `audit` **7/7 PASS**
+   (antes6/7 con `palette drift` FAIL).
+2. **B2 — Control de calidad advisory al guardar: COMPLETADA.**
+   Nuevo módulo `backend/app/pattern_engine/quality.py`
+   (`analyze_pattern`) + respuesta `PatternSaved` con `quality_warnings`
+   en `POST /api/patterns`. Avisos (en español, **nunca bloquean**):
+   deriva de paleta, más de16 colores y píxeles aislados >2% (mismos
+   umbrales que el `audit` de la FASE 7A). Matiz honesto: la deriva con
+   paleta **declarada** ya la rechazaba la puerta existente
+   (`validate_drawing`,400); el warning añade cobertura donde esa puerta
+   no llega (sin paleta, píxeles aislados, recuento de colores) y el
+   check unitario mantiene el diagnóstico de deriva.9 pruebas nuevas
+   (`test_pattern_quality.py`),**240 backend +22 frontend =262** en verde.
+   `GET /api/patterns` sigue devolviendo el shape `Pattern` plano (sin el
+   campo), así que el frontend no cambia. **Verificado en vivo:**
+   patrón con píxel aislado →201 + aviso; deriva →400.
+   *Pendiente menor:* `POST /api/learning/extract` guarda patrones sin
+   pasar por este análisis (candidato a B2 en una futura iteración).
 3. **B3 — Puente skill → app:** construir assets con `pixel-art-forge`
    (como los8 de esta fase) e **importarlos como patrones** de la biblioteca
    mediante `/api/patterns`, ampliando el modo local sin gastar cuota. Es la
