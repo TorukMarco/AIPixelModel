@@ -83,11 +83,10 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
   `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb` →
   `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec` → `bc2d0db` → `898ee4e`).
-- **HEAD local: `898ee4e` + el commit de documentación de esta misma
-  actualización** (2 por delante de `origin/feature/pattern-engine`, cuyo
-  HEAD es `bc2d0db`: `64480ec` y `bc2d0db` se **pusharon con autorización
-  explícita**). El push de la FASE 7B sigue **pendiente de autorización**.
-  No se ha hecho ningún merge.
+- Tras el **push autorizado de la FASE 7B** (2026-12-13) el remoto quedó en
+  `bf15ccb` (`898ee4e` + documentación de B1/B2, y antes `64480ec` y
+  `bc2d0db`); la rama quedó **sincronizada** con
+  `origin/feature/pattern-engine`. No se ha hecho ningún merge.
 - Estado verificado 2026-12-13 (tras la FASE 7B): backend **240 passed**,
   frontend **22 passed**, typecheck y build **exit 0**. En la FASE 6B fue
  231 +22 con la misma verificación; la FASE 7A no tocó código.
@@ -97,9 +96,8 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
 - **`backend/data/` está protegida** desde la FASE 6B (`.gitignore:17`); sus
   contenidos (patrones, `events.jsonl`, `benchmark-7a/` y el respaldo
   `patterns-backup-2026-12-13-b1/`) nunca se trackean.
-- **Pendiente de autorización:** el push de la FASE 7B (`898ee4e` + commit
-  de docs), cualquier merge (`master`/`recovery/0.2`) y el push de
-  `recovery/0.2`, que sigue en `a6f9cad`.
+- **Pendiente de autorización:** cualquier merge (`master`/`recovery/0.2`) y
+  el push de `recovery/0.2`, que sigue en `a6f9cad`.
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 
