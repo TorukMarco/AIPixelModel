@@ -24,6 +24,17 @@ Cada una debe probarse en 16 × 16, 32 × 32 y 64 × 64 con una clave real del
 proveedor configurado (`AI_PROVIDER=openai-compatible` para OpenRouter, o el que
 elija el usuario).
 
+### Nota sobre el modo local (FASE 7A, 2026-12-13)
+
+Las cinco instrucciones anteriores **no son ejecutables en modo local**
+(`fallback: "local"`): ese modo no tiene modelo, solo compone patrones
+existentes de la biblioteca, así que no puede interpretar las descripciones.
+Por eso la evaluación de arriba sigue **pendiente de una clave real** y no se
+ha modificado su planteamiento. Como línea base visual alternativa se creó un
+benchmark local con `pixel-art-forge` (8 assets, `audit` 64/64 PASS,
+compatibilidad Godot verificada) documentado en
+`docs/LOCAL_ART_BENCHMARK.md`.
+
 ## Criterios a evaluar
 
 | Criterio | Qué revisar |

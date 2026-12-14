@@ -44,25 +44,49 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   mensajes de éxito se borraban porque `refresh()` hacía `setMessage(null)`
   después de cada handler (arreglado en ambos paneles, orden refresh →
   mensaje). Verificado: mensaje persiste tras la acción.
+- **FASE 6B (protección y documentación): completada y commiteada** en
+  `64480ec` (sin push): `.gitignore` con `backend/data/`, `docs/KNOWN_ISSUES.md`
+  (rama/HEAD corregidos, mejoras futuras registradas) y `docs/TESTING.md`
+  sincronizado (231 backend + 22 frontend = 253, desglose por archivo y
+  comandos reales). `git diff --check` limpio; `backend/data/` ignorada y sin
+  archivos trackeados.
+- **FASE 7A (benchmark artístico local, $0 COP): completada 2026-12-13.**
+  Informe en `docs/LOCAL_ART_BENCHMARK.md`. Commit `64480ec` tras revisión
+  previa; skill `pixel-art-forge` inspeccionado (26 comandos); código real
+  inspeccionado (7 preguntas: generación vs composición vs edición vs
+  reutilización); benchmark de 8 assets en `backend/data/benchmark-7a/`
+  (`batch` 77 pasos, `audit` **64/64 PASS**, inspección visual correcta);
+  salida real de la app en local diagnosticada: **FAIL `palette drift`**
+  (patrones sin normalizar a paleta); compatibilidad Godot verificada al
+  9/9 (RGBA, alfa binario, tamaños exactos, sin AA). Las 5 instrucciones de
+  `docs/ART_EVALUATION.md` **no se tocaron**: se documentó su incompatibilidad
+  con el modo local. Propuesta FASE 7B registrada en el informe (B1
+  normalizar paleta, B2 audit al guardar, B3 puente skill→app, B4 evaluación
+  real con clave). **Sin push** de `64480ec`.
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
   `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb` →
-  `3265dbb` → `e5e0af7`).
-- **Todo commiteado y pushado** a `origin/feature/pattern-engine`
-  (`e5e0af7` es el HEAD remoto). No se ha hecho ningún merge.
+  `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec`).
+- **HEAD local `64480ec`,1 por delante de `origin/feature/pattern-engine`**
+  (`88f44b1` es el HEAD remoto). El commit `64480ec` **no está pushado**:
+  el push sigue pendiente de autorización explícita. No se ha hecho ningún
+  merge.
 - Estado verificado 2026-12-10 (tras el fix): backend **231 passed**,
-  frontend **22 passed**, typecheck y build **exit 0**.
-- **Las cinco fases del prompt maestro están completas y en el remoto.**
-  Siguiente paso cuando el usuario lo indique: evaluación artística real con
-  `backend/scripts/eval_quality.py` (gasta cuota, requiere clave nueva) o
-  merge, que sigue **pendiente de autorización explícita**.
-- **Dato local sin trackear:** `backend/data/` (patrones y log de aprendizaje
-  creados durante la prueba manual) no está en `.gitignore` y no entró en
-  ningún commit; decisión del usuario pendiente (ignorarlo / borrarlo).
-- **Pendiente de autorización:** cualquier merge (`master`/`recovery/0.2`) y
-  el push de `recovery/0.2`, que sigue en `a6f9cad`.
+  frontend **22 passed**, typecheck y build **exit 0**. En la FASE 6B se
+  repitió la misma verificación completa; la FASE 7A no tocó código.
+- **Las cinco fases del prompt maestro están completas; FASE 6B y 7A
+  completadas localmente.** Siguiente paso cuando el usuario lo indique:
+  aprobar una de las opciones B1–B4 de `docs/LOCAL_ART_BENCHMARK.md`
+  (B1 = normalizar paleta de patrones, recomendada) o la evaluación artística
+  real con `backend/scripts/eval_quality.py` (gasta cuota, requiere clave
+  nueva).
+- **`backend/data/` está protegida** desde la FASE 6B (`.gitignore:17`); sus
+  contenidos (patrones, `events.jsonl` y `benchmark-7a/`) nunca se trackean.
+- **Pendiente de autorización:** el push de `64480ec`, cualquier merge
+  (`master`/`recovery/0.2`) y el push de `recovery/0.2`, que sigue en
+  `a6f9cad`.
 - **Pendiente desde 0.2:** evaluación artística con proveedor real
   (`docs/ART_EVALUATION.md`).
 
