@@ -30,13 +30,13 @@ cd frontend
 npx vitest run tests/library.test.ts
 ```
 
-## Recuento (verificado el 2026-12-13)
+## Recuento (verificado el 2026-12-14)
 
 | Conjunto | Ficheros | Pruebas |
 |---|---|---|
-| Backend | 9 | **240** |
+| Backend | 10 | **249** |
 | Frontend | 3 | **22** |
-| **Total** | 12 | **262** |
+| **Total** | 13 | **271** |
 
 Reparto backend por fichero (colección real, incluye parametrizaciones):
 
@@ -51,6 +51,7 @@ Reparto backend por fichero (colección real, incluye parametrizaciones):
 | `test_provider_integration.py` | 16 |
 | `test_pattern_api.py` | 15 |
 | `test_pattern_quality.py` | 9 |
+| `test_import_asset_as_pattern.py` | 9 |
 
 Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
 `sessionKey.test.ts` 2.
@@ -149,6 +150,19 @@ Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
   aislados avisan sin bloquear el guardado, y la deriva con paleta declarada
   la rechaza la puerta DSL existente (400 `invalid_request`).
 
+`backend/tests/test_import_asset_as_pattern.py` (puente PNG → patrón, 9 pruebas)
+
+- Conversión sin pérdidas: los comandos re-renderizados con el motor de la
+  aplicación reproducen el PNG fuente píxel a píxel, y un bloque 10×8 colapsa
+  en un único `rect` (fusión vertical).
+- Rechazo de entradas ilegales para el proyecto: color fuera de `forge40`,
+  alfa no binario, dimensiones no cuadradas de 16/32/64 y más de 16 colores.
+- Integración con el almacén: `main` importa en la raíza indicada con
+  `origin: "imported"` y resoluciones declaradas; una segunda ejecución con
+  el mismo id **no sobrescribe** (sale 1 y el fichero queda idéntico);
+  `--dry-run` no escribe nada; un id ya presente en la biblioteca bloquea la
+  importación sin tocar el patrón existente.
+
 `backend/tests/test_learning_engine.py` (Learning Engine, 25 pruebas)
 
 - Modelo de evento: id y marca de tiempo automáticos, rechazo de origen o
@@ -215,11 +229,11 @@ descripción de orígenes y estados en español, formato de fecha sin APIs de
 localización y marca de reimportable solo en eventos rechazados con copia
 completa.
 
-Resultado verificado el **2026-12-13** sobre `feature/pattern-engine`
-(tras la FASE 7B): **240 pruebas backend + 22 pruebas frontend = 262
+Resultado verificado el **2026-12-14** sobre `feature/pattern-engine`
+(tras la FASE 7C): **249 pruebas backend + 22 pruebas frontend = 271
 pruebas** pasan; `npm run typecheck` sin errores y `npm run build`
 completado correctamente. La base 0.2 (`dc02f6e`) tenía 122 + 6; el resto se
-añadió en las FASES 1–5 y en la FASE 7B.
+añadió en las FASES 1–5, en la FASE 7B (9) y en la FASE 7C (9).
 
 Recuerda: estas pruebas usan un proveedor simulado y **no validan la calidad
 artística** (ver `docs/ART_EVALUATION.md`).

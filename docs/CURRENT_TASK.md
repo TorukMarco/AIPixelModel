@@ -77,24 +77,52 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   tests.9 pruebas nuevas: **240 backend +22 frontend =262**, typecheck y
   build exit 0. En vivo:201+aviso con píxel aislado,400 con deriva, `GET`
   sin el campo nuevo.
+- **FASE 7C (expansión de biblioteca, $0): completada y commiteada** en
+  `2d3f754` (código) + commit de documentación de esta misma actualización.
+  Informe en `docs/LOCAL_LIBRARY_EXPANSION.md`. Auditoría de skills: **0
+  imágenes** en las 4 skills instaladas y en el repo; `pixel-art-forge` es
+  una herramienta (MIT, khalil852), no una biblioteca gráfica; el repositorio
+  de origen no pudo localizarse → **no se importó ningún recurso de terceros**
+  (fuentes no verificables descartados). Recursos nuevos por **creación
+  propia** con la skill (forge40, luz `tl`): `espada-hierro-1`
+  (weapon_tool), `roca-musgo-1` (terrain) y `moneda-plata-1` (object);
+  guía reproducible byte a byte en `backend/data/assets-7c/build-7c.txt`,
+  `audit` **8/8** cada uno (24/24) y **24/24** también sobre los renders del
+  motor de la app. Puente nuevo `backend/scripts/import_asset_as_pattern.py`
+  (no sobrescribe ids, roundtrip píxel a píxel, instanciación por
+  resolución, límites DSL, `--dry-run`) con 9 pruebas nuevas: biblioteca
+  **3 → 6 patrones**, verificado en vivo (lista=6, búsqueda, filtro,
+  `compose` 200; los 3 a la vez → 422 por el límite de 16 colores, esperado).
+  Originales y respaldo B1 con hashes SHA-256 idénticos. **249 backend +
+  22 frontend = 271**, typecheck y build exit 0. **Sin push.**
+  *Trabajo concurrente detectado (otra sesión: `import_grid_spec.py` +
+  `backend/data/staging-7c/`): no tocado ni integrado; el usuario optó por
+  que cada sesión siga su propia línea.*
 
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
   `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb` →
-  `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec` → `bc2d0db` → `898ee4e`).
+  `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec` → `bc2d0db` → `898ee4e` →
+  `2fa0923` → `2d3f754`).
 - Tras el **push autorizado de la FASE 7B** (2026-12-13) el remoto quedó en
   `bf15ccb` (`898ee4e` + documentación de B1/B2, y antes `64480ec` y
   `bc2d0db`); la rama quedó **sincronizada** con
   `origin/feature/pattern-engine`. No se ha hecho ningún merge.
-- Estado verificado 2026-12-13 (tras la FASE 7B): backend **240 passed**,
-  frontend **22 passed**, typecheck y build **exit 0**. En la FASE 6B fue
- 231 +22 con la misma verificación; la FASE 7A no tocó código.
-- **FASE 6B,7A y7B completadas.** Siguiente paso cuando el usuario lo
-  indique: B3 (puente skill→app, importar assets de `pixel-art-forge` como
-  patrones), B4 (evaluación real con clave nueva, gasta cuota) o merge.
+- Estado verificado 2026-12-14 (tras la FASE 7C): backend **249 passed**,
+  frontend **22 passed**, typecheck y build **exit 0**. En la FASE 7B fue
+  240 +22, en la 6B 231 +22 con la misma verificación; la FASE 7A no tocó
+  código.
+- **FASE 7C sin push (no autorizado en esta fase):** la rama local está
+  **adelantada** respecto a `origin/feature/pattern-engine` (`bf15ccb`) en
+  `2d3f754` (código) + el commit de documentación de esta fase.
+- **FASE 6B,7A,7B y 7C completadas.** Siguiente paso cuando el usuario lo
+  indique: coordinar con la otra sesión su trabajo concurrente
+  (`import_grid_spec.py` + `staging-7c/`), ampliar categorías con más assets
+  propios, B4 (evaluación real con clave nueva, gasta cuota) o merge.
 - **`backend/data/` está protegida** desde la FASE 6B (`.gitignore:17`); sus
-  contenidos (patrones, `events.jsonl`, `benchmark-7a/` y el respaldo
+  contenidos (patrones, `events.jsonl`, `benchmark-7a/`, `assets-7c/`,
+  `staging-7c/` de la otra sesión y el respaldo
   `patterns-backup-2026-12-13-b1/`) nunca se trackean.
 - **Pendiente de autorización:** cualquier merge (`master`/`recovery/0.2`) y
   el push de `recovery/0.2`, que sigue en `a6f9cad`.
