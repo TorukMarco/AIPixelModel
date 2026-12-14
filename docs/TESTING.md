@@ -14,13 +14,45 @@ O desde `backend/`:
 python -m pytest tests -q
 ```
 
-Frontend:
+Frontend (desde `frontend/`):
 
 ```powershell
-cd frontend
-npm run typecheck
-npm run build
+npm test             # Vitest: todas las pruebas
+npm run typecheck    # tsc --noEmit
+npm run build        # next build
 ```
+
+Una sola prueba o fichero:
+
+```powershell
+python -m pytest backend/tests/test_pattern_engine.py -q
+cd frontend
+npx vitest run tests/library.test.ts
+```
+
+## Recuento (verificado el 2026-12-13)
+
+| Conjunto | Ficheros | Pruebas |
+|---|---|---|
+| Backend | 8 | **231** |
+| Frontend | 3 | **22** |
+| **Total** | 11 | **253** |
+
+Reparto backend por fichero (colección real, incluye parametrizaciones):
+
+| Fichero | Pruebas |
+|---|---|
+| `test_commands.py` | 66 |
+| `test_providers.py` | 34 |
+| `test_pattern_engine.py` | 34 |
+| `test_learning_engine.py` | 25 |
+| `test_api.py` | 25 |
+| `test_renderer.py` | 16 |
+| `test_provider_integration.py` | 16 |
+| `test_pattern_api.py` | 15 |
+
+Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
+`sessionKey.test.ts` 2.
 
 ## Cobertura
 
@@ -72,6 +104,71 @@ npm run build
   rechaza un proveedor desconocido.
 - Falta de `AI_MODEL` produce un error de configuración claro.
 
+`backend/tests/test_pattern_engine.py` (Pattern Engine, 34 pruebas)
+
+- Modelo `Pattern` estricto: campos válidos, etiquetas normalizadas y sin
+  duplicados, y rechazo de campo desconocido, categoría inválida, id ilegal,
+  calidad fuera de rango, comandos vacíos, `size` de estructura no admitido,
+  resoluciones y etiquetas incorrectas; deduplicación de resoluciones.
+- Almacén local: guardado y lectura conservan los metadatos, listado
+  ordenado, `get` inexistente, borrado de patrón e índice, rechazo de DSL
+  ilegal, error claro con fichero corrupto, rechazo de ids con path
+  traversal, creación y reconstrucción del `index.json`.
+- Búsqueda determinista: orden estable, insensible a acentos, sin coincidencias,
+  filtros de categoría y resolución, consulta vacía y límite `limit`.
+- Instanciado: identidad, escalado hacia arriba y abajo, resolución no
+  admitida, desplazamiento vertical y colocación fuera de lienzo.
+- Composición: conserva el orden de pintado, fusiona paletas disjuntas,
+  rechaza paleta de más de 16 colores y lista vacía, y el resultado pasa la
+  validación estricta del DSL.
+
+`backend/tests/test_pattern_api.py` (endpoints de biblioteca, 15 pruebas)
+
+- `POST /api/patterns` devuelve 201 y el `GET` correspondiente hace
+  roundtrip; 400 con la forma de error estándar ante patrón inválido o DSL
+  ilegal.
+- `GET /api/patterns` con filtros; 404 en inexistente; `DELETE` de patrón y
+  de borrado repetido.
+- `POST /api/patterns/compose` devuelve el PNG renderido en el tamaño
+  pedido, admite colocación y dos patrones, y responde 404 / 422 / 400 según
+  el caso.
+- `POST /api/generate` con `fallback` cae a la biblioteca cuando el proveedor
+  falla, conserva el error del proveedor sin `fallback` y lo conserva
+  también cuando no hay patrón coincidente.
+- `instantiate_centered` deja el contenido dentro del lienzo.
+
+`backend/tests/test_learning_engine.py` (Learning Engine, 25 pruebas)
+
+- Modelo de evento: id y marca de tiempo automáticos, rechazo de origen o
+  estado inválidos, de campo desconocido, de id de patrón inválido y de
+  notas largas; notas recortadas y vacías a `None`.
+- Log JSONL: append y listado cronológico, filtros por origen, estado y
+  patrón, límite con los más recientes, log ausente vacío, línea corrupta con
+  error claro, `latest_status` sobre el último evento y formato de fichero
+  JSONL plano.
+- Extracción: marca el origen y calidad 0, el patrón extraído se puede
+  guardar, y los endpoints `POST/GET /api/learning/events` responden con la
+  forma de error estándar ante origen inválido, admiten filtros y límite, y
+  `POST /api/learning/extract` crea el patrón con evento pendiente y rechaza
+  id duplicado, dibujo ilegal e id inválido.
+- Valoración: aceptar conserva el patrón y registra su copia; rechazar lo
+  retira de la biblioteca conservando una copia reimportable; 404 si no
+  existe y 400 ante estado inválido.
+
+`backend/tests/test_provider_integration.py` (integración de proveedores, 16 pruebas)
+
+- `POST /api/keys/verify`: devuelve el resultado del verificador, una clave
+  inválida responde 200 con `valid: false` y la ausencia de clave se rechaza.
+- Verificación con transporte simulado (sin red ni cuota): éxito y 401 en
+  OpenAI-compatible, 429 válido con mensaje de cuota, éxito con cliente SDK
+  falso en Gemini y propagación de error de conexión.
+- `POST /api/patterns/from-text`: un patrón coincidente se renderiza a PNG,
+  sin coincidencias 400, `prompt` ausente 400 y varios patrones se componen
+  de forma determinista.
+- Modo local sin clave: sin `fallback` la ausencia de clave responde 400;
+  con `fallback` y coincidencia se salta el proveedor, sin coincidencia
+  responde 401, y un fallo del proveedor cae al empaquetado multi-patrón.
+
 ## Generador simulado
 
 `tests/conftest.py` define `FakeGenerator`, que devuelve un `Drawing` válido o
@@ -85,14 +182,32 @@ demostración ni resultados de ejemplo en la interfaz.
 
 ### Frontend
 
-`frontend/tests/pixelEditor.test.ts` (Vitest, 6 pruebas): pintado, borrado,
-cuentagotas, deshacer/rehacer, coordenadas fuera de límites y conservación del
-registro de ediciones manuales tras un patch de IA.
+`frontend/tests/pixelEditor.test.ts` (Vitest, 9 pruebas): pintado sobre un
+buffer RGBA real con registro de la edición manual, borrado a transparencia,
+ignorar arrastres que no cambian el color, cuentagotas, deshacer/rehacer sin
+alterar las dimensiones lógicas, conservación del historial y de `manualEdits`
+en patches sucesivos de IA, clonado de instantánea independiente para
+revertir, coordenadas fuera de límites y parseo de colores.
 
-Resultado verificado el **2026-12-09** sobre `recovery/0.2`
-(commit `dc02f6e`): **122 pruebas backend + 6 pruebas frontend pasan**;
-`npm run typecheck` sin errores. El build de producción (`npm run build`) se
-verificó correctamente el 2026-12-07 tras la recuperación de la rama.
+`frontend/tests/sessionKey.test.ts` (Vitest, 2 pruebas): usa primero la clave
+tipada y cae a la clave de sesión en memoria, y borra la clave en memoria solo
+ante errores `invalid_api_key`.
+
+`frontend/tests/library.test.ts` (Vitest, 11 pruebas): lógica pura de los
+paneles de Biblioteca y Aprendizaje — slugs compatibles con el backend,
+sugerencia de slug desde una descripción libre, normalización y deduplicación
+de etiquetas con variantes acentuadas, descarte de etiquetas vacías o
+excesivas, plegado de acentos igual que el backend, cadena de consulta
+determinista e ignorado de filtros en blanco, primera resolución admitida,
+descripción de orígenes y estados en español, formato de fecha sin APIs de
+localización y marca de reimportable solo en eventos rechazados con copia
+completa.
+
+Resultado verificado el **2026-12-13** sobre `feature/pattern-engine`
+(commit `88f44b1`): **231 pruebas backend + 22 pruebas frontend = 253
+pruebas** pasan; `npm run typecheck` sin errores y `npm run build`
+completado correctamente. La base 0.2 (`dc02f6e`) tenía 122 + 6; el resto se
+añadió en las FASES 1–5.
 
 Recuerda: estas pruebas usan un proveedor simulado y **no validan la calidad
 artística** (ver `docs/ART_EVALUATION.md`).
