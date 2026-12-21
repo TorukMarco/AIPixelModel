@@ -1,186 +1,266 @@
-# AIPixelModel — Pixel art asistido por IA 0.2
+# Pixel Forge AI (AIPixelModel) — pixel art asistido por IA
 
 Repositorio: **https://github.com/TorukMarco/AIPixelModel**
+(proyecto renombrado **Pixel Forge AI**; el código conserva el nombre `AIPixelModel`)
 
 > **Agentes (Google Antigravity y otros):** el contexto permanente está en
-> [`AGENTS.md`](AGENTS.md) y las reglas modulares en
-> [`.agents/rules/`](.agents/rules/). La documentación técnica está en
-> [`docs/`](docs/). Lee `AGENTS.md` antes de modificar cualquier archivo.
+> [`AGENTS.md`](AGENTS.md) y las reglas modulares en [`.agents/rules/`](.agents/rules/).
+> La documentación técnica vive en [`docs/`](docs/). Lee `AGENTS.md` antes de
+> modificar cualquier archivo.
 
-Aplicación web local que convierte una descripción en texto en **pixel art real**:
-un modelo de IA generativa devuelve comandos de dibujo estructurados, el backend
-los valida y Pillow renderiza un PNG RGBA de 16 × 16, 32 × 32 o 64 × 64 píxeles.
-La versión 0.2 añade edición manual (lápiz, borrador, cuentagotas, zoom,
-cuadrícula, deshacer y rehacer) y modificaciones locales mediante IA que
-conservan los cambios hechos a mano. Soporta tres proveedores: Gemini,
-OpenAI-compatible (OpenAI, OpenRouter, Groq, etc.) y Anthropic.
+Aplicación web **local** que convierte una descripción en texto en **pixel art
+real**: un modelo de IA de texto devuelve una lista tipada de comandos de dibujo,
+el backend los valida con un contrato estricto y **Pillow** renderiza un PNG
+RGBA exacto de **16 × 16, 32 × 32 o 64 × 64** píxeles. Después puedes pintar,
+borrar, recoger colores, hacer zoom, deshacer/rehacer, pedir **modificaciones por
+IA que conservan tu trabajo manual** y descargar el PNG con transparencia.
 
-## Requisitos
+> **¿Por qué modelos de texto y no de imagen?** Un modelo de imagen devuelve un
+> mapa de píxeles fijo: no garantiza un lienzo exacto de 16/32/64, una paleta
+> controlada ni que una edición manual sobreviva. Aquí la IA describe cada píxel
+> como comandos; el render es **determinista y verificable**, y el backend
+> **rechaza ids de modelos de imagen** para nunca presentarlos como generadores
+> de pixel art.
 
-- Python 3.10 o superior (probado con 3.14).
-- Node.js 18 o superior (probado con Node 24).
-- Una API key de Gemini, OpenRouter/OpenAI o Anthropic con acceso a un modelo de texto.
+## Qué incluye
 
-## Instalación y arranque
+- **Generación y edición** — `POST /api/generate` desde texto; editor manual
+  (lápiz, borrador, cuentagotas, zoom, cuadrícula, deshacer/rehacer) sobre el
+  buffer RGBA real; `POST /api/modify` aplica *patches* de IA sobre el dibujo
+  actual preservando los cambios hechos a mano; descarga PNG con la resolución
+  lógica original.
+- **Contrato de 11 comandos** — `pixel`, `line`, `rect`, `rect_outline`,
+  `circle`, `ellipse`, `ellipse_outline`, `polygon`, `polygon_outline`,
+  `cluster`, `fill` ([`docs/PIXEL_COMMANDS.md`](docs/PIXEL_COMMANDS.md)),
+  con validación estricta de estructura, paleta y límites.
+- **Pattern Engine** — biblioteca local de patrones reutilizables
+  (`backend/app/pattern_engine/`): alta/baja/consulta con `PatternStore`,
+  búsqueda **determinista**, composición de fragmentos con escala exacta
+  (aritmética racional) que se revalida con el validador estricto del DSL, y
+  control de calidad **advisory** (`analyze_pattern`, nunca bloquea).
+- **Learning Engine** — memoria local de eventos y extracción de patrones
+  (`backend/app/learning_engine/`): **no entrena modelos**; guarda feedback y
+  patrones extraídos en ficheros abiertos que solo influyen en la biblioteca.
+- **Importador unificado** (`backend/scripts/import_assets.py`) — un único
+  punto de entrada con tres adaptadores (`--source png|sheet|grid-spec`) que
+  normaliza a la paleta `forge40`, verifica roundtrip píxel a píxel, incorpora
+  con `PatternStore` y registra procedencia en `import-log.jsonl`. Detalle en
+  [`docs/UNIFIED_IMPORTER.md`](docs/UNIFIED_IMPORTER.md).
+- **Multi-proveedor** — Gemini, OpenAI-compatible (OpenAI, OpenRouter, Groq…)
+  y Anthropic, con credenciales independientes por proveedor.
+- **Robustez (0.4)** — validación de capacidades del modelo (rechaza modelos de
+  imagen), reintento correctivo acotado, política de reintentos por proveedor,
+  manejo controlado de 429 con `Retry-After` y conteo de cuota una sola vez
+  (`backend/app/providers/retry.py`, `capabilities.py`).
+- **Demo y estudios (0.3/0.5)** — *Local Studio* (clave del desarrollador,
+  configuración completa) y *Demo Studio* (visitante sin clave, cuota gratuita
+  con cookie HttpOnly firmada, reservas atómicas en SQLite, límite por IP y
+  límite de concurrencia) sobre el **mismo motor**; BFF de mismo origen en
+  `app/api/[...path]/route.ts` para `POST /api/*`.
 
-### 1. Backend (FastAPI, puerto 8000)
+## Stack tecnológico
+
+| Capa | Tecnología |
+| --- | --- |
+| Frontend | Next.js 15, React 19, TypeScript 5.8, Vitest 3 (sin librerías de UI: canvas + CSS) |
+| Backend | Python 3.10+, FastAPI, Pydantic 2, httpx, `google-genai` |
+| Render | Pillow (RGBA) → PNG Base64 |
+| Demo | SQLite (stdlib `sqlite3`), proceso único |
+| Tests | pytest (backend), Vitest (frontend) |
+
+## Arquitectura
+
+```text
+navegador (Next.js / React / TypeScript)
+   │  Local Studio | Demo Studio  → motor compartido usePixelForge + PixelCanvas
+   │  GET  /api/config   POST /api/generate   POST /api/modify
+   │  /api/patterns (CRUD)   /api/patterns/compose
+   ▼
+BFF Next.js /api/* (mismo origen)  →  backend
+   ▼
+FastAPI (app/main.py, app/api)
+   │  demo: cookie firmada + reservas atómicas en SQLite + límite por IP
+   ▼
+Proveedores (app/providers)  ← único lugar con lógica específica de proveedor
+   ▼
+Comandos (app/commands): esquema estricto, 11 tipos, paleta y límites
+   ├─ Pattern Engine (app/pattern_engine): biblioteca, búsqueda y composición
+   └─ Learning Engine (app/learning_engine): eventos y extracción locales
+   ▼
+Renderer (app/renderer): Pillow RGBA → PNG Base64
+   ▼
+canvas editable (image-rendering: pixelated) + deshacer/rehacer
+```
+
+Decisiones en [`docs/DECISIONS.md`](docs/DECISIONS.md); flujo completo en
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Proveedores soportados
+
+Se usan **modelos de texto** que emiten JSON de comandos; la app **no** genera
+imágenes raster directamente.
+
+| Proveedor | Conexión | Variable de clave |
+| --- | --- | --- |
+| **Gemini (Google AI Studio)** | `AI_PROVIDER=gemini`, `GEMINI_MODEL` | `GEMINI_API_KEY` |
+| **OpenRouter** | `AI_PROVIDER=openai-compatible`, `OPENAI_BASE_URL=https://openrouter.ai/api/v1`, `AI_MODEL` | `OPENROUTER_API_KEY` |
+| **OpenAI** | `AI_PROVIDER=openai-compatible`, `OPENAI_BASE_URL=https://api.openai.com/v1`, `AI_MODEL` | `OPENAI_API_KEY` |
+| **Anthropic** | `AI_PROVIDER=anthropic`, `AI_MODEL` | `ANTHROPIC_API_KEY` |
+
+Otros extremos compatibles con OpenAI (Groq, etc.) usan `openai-compatible`.
+La lista autoritativa de variables está en [`backend/.env.example`](backend/.env.example).
+**Nunca** se commitea una clave: `backend/.env` está gitignored y las claves no
+se registran, persisten ni se envían al frontend.
+
+## Instalación
+
+Requisitos: **Python 3.10+** y **Node.js 18+**.
 
 ```powershell
+git clone https://github.com/TorukMarco/AIPixelModel.git
+cd AIPixelModel
+
+# Backend
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --env-file .env
-```
+Copy-Item .env.example .env     # edita solo lo que necesites
+cd ..
 
-Si no quieres usar `.env`, define las variables en la terminal antes de arrancar. Por defecto se usa Gemini:
-
-```powershell
-$env:AI_PROVIDER = "gemini"
-$env:GEMINI_MODEL = "gemini-2.5-flash"
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Para usar **OpenRouter** (u otro proveedor compatible):
-
-```powershell
-$env:AI_PROVIDER = "openai-compatible"
-$env:OPENAI_BASE_URL = "https://openrouter.ai/api/v1"
-$env:AI_MODEL = "ID_EXACTO_DEL_MODELO"
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Para **Anthropic**:
-
-```powershell
-$env:AI_PROVIDER = "anthropic"
-$env:AI_MODEL = "ID_EXACTO_DEL_MODELO"
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-`AI_MODEL` es obligatorio salvo para Gemini. Los modelos disponibles de
-OpenRouter se consultan en `https://openrouter.ai/api/v1/models` (petición GET
-pública). Hay modelos gratuitos, por ejemplo `baidu/ernie-5.5-flash-preview:free`.
-
-Comprueba el backend con:
-
-```powershell
-curl http://127.0.0.1:8000/api/health
-# {"status":"ok"}
-```
-
-`backend/.env.example` contiene las variables disponibles (sin secretos).
-
-### 2. Frontend (Next.js, puerto 3000)
-
-En otra terminal:
-
-```powershell
+# Frontend
 cd frontend
 npm install
+cd ..
+```
+
+## Ejecución local
+
+```powershell
+# Terminal 1 — backend (puerto 8000)
+cd backend
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --env-file .env
+
+# Terminal 2 — frontend (puerto 3000)
+cd frontend
 npm run dev
 ```
 
-Opcionalmente copia `frontend/.env.local.example` a `frontend/.env.local` si el
-backend no está en `http://localhost:8000`.
+Abre **http://localhost:3000**. Comprueba `GET http://127.0.0.1:8000/api/health`
+→ `{"status":"ok"}`. El frontend llama a `/api/*` en su mismo origen;
+`next.config.ts` las proxea a `BACKEND_URL` (por defecto `http://127.0.0.1:8000`).
 
-### 3. Abrir la aplicación
+## API (resumen)
 
-**http://localhost:3000**
+- `GET /api/health`, `GET /api/ready`, `GET /api/config` (sin secretos).
+- `POST /api/generate` `{prompt, size?, api_key?}` → comandos + `image_base64`.
+- `POST /api/modify` `{prompt, drawing, image_base64, manual_edits, size?, api_key?}`
+  → parches aplicados sobre el dibujo actual.
+- `GET|POST /api/patterns`, `GET|DELETE /api/patterns/{id}`,
+  `POST /api/patterns/compose` — biblioteca de patrones.
+- `size` ∈ `16 | 32 | 64`. Errores con forma `{"error": {"code", "message"}}`
+  en español; las claves nunca se devuelven.
 
-## Cómo obtener una API key
+## Importador unificado de assets (FASE 7E)
 
-- **Gemini:** [Google AI Studio](https://aistudio.google.com/app/apikey) → **Create API key**. Comprueba después que el modelo configurado aparece para tu cuenta:
+Un solo CLI con tres adaptadores y seis etapas (cuadrícula → separar vacías →
+normalizar → revisar → incorporar → procedencia):
 
-```python
-from getpass import getpass
-from google import genai
+```powershell
+cd backend
+# PNG individual (alfa binario; --snap aproxima a la paleta forge40 con informe)
+python scripts/import_assets.py --source png --input assets/espada.png `
+    --id espada-hierro-1 --category weapon_tool --tags importado
 
-client = genai.Client(api_key=getpass("API key: "))
-for model in client.models.list():
-    print(model.name)
+# Hoja de sprites: --cell/--grid/--atlas o autodetección por separadores
+python scripts/import_assets.py --source sheet --input sheets/hero.png `
+    --id hero --category character --cell 32x32 --snap
+
+# Especificaciones de texto (.txt o directorio entero; --mirror-x para media figura)
+python scripts/import_assets.py --source grid-spec --input specs/ --category character
+
+# Cualquier operación puede previsualizarse sin escribir nada:
+python scripts/import_assets.py ... --dry-run
 ```
 
-- **OpenRouter:** [openrouter.ai/keys](https://openrouter.ai/keys) → **Create API key**. Consulta los modelos disponibles en `https://openrouter.ai/api/v1/models` y copia el ID exacto en `AI_MODEL`.
-
-- **Anthropic:** [console.anthropic.com](https://console.anthropic.com/) → **API Keys** y copia el ID del modelo en `AI_MODEL`.
-
-La clave se introduce en la aplicación en cada uso; no se guarda en el navegador ni en el servidor. **Nunca pegues una clave real en un chat ni en un archivo del repositorio:** si lo has hecho, revócala y crea una nueva.
-
-## Primera generación real
-
-1. Abre http://localhost:3000.
-2. Pega tu API key en «API key de tu IA» (el campo sirve para cualquier proveedor). Es de contraseña y se borra al enviar.
-3. Escribe una descripción en «¿Qué quieres crear?», por ejemplo:
-   `Un gato sentado de perfil, con orejas triangulares y cola curvada, colores naranja y crema.`
-4. Pulsa **Crear**. El botón muestra «Generando…» y bloquea solicitudes duplicadas.
-5. El proveedor devuelve comandos, el backend los valida y el lienzo muestra el PNG real.
-
-Antes de validar, el backend normaliza internamente la respuesta: extrae el JSON
-incluso si el modelo añade texto alrededor y convierte alias conocidos como
-`size` o `dimensions` a `width`/`height`. No inventa valores y los campos
-desconocidos siguen rechazándose. Si aun así la respuesta no es válida, se
-rechaza por completo: no se muestra ninguna imagen parcial como resultado correcto.
-
-## Descargar el PNG
-
-Tras generar o editar, pulsa **Descargar PNG**. Se guarda el estado actual del
-canvas (por ejemplo `aipixelmodel-64x64.png`), con transparencia y con la
-resolución lógica exacta (16 × 16, 32 × 32 o 64 × 64), no el tamaño ampliado en pantalla.
-
-## Edición y modificaciones con IA
-
-- Selecciona la resolución 16 × 16, 32 × 32 o 64 × 64 antes de pulsar **Crear**.
-- Usa **Lápiz**, **Borrador** o **Cuentagotas** y elige un color de la paleta.
-- **Zoom** cambia solo el tamaño visual; **Cuadrícula** dibuja una línea por píxel lógico.
-- **Deshacer** y **Rehacer** funcionan sobre el buffer RGBA real.
-- Para cambios por IA, escribe la instrucción en «Modificar con IA», vuelve a pegar
-  tu API key y pulsa **Aplicar cambio**. El backend aplica un patch sobre la imagen
-  actual, por lo que conserva tus ediciones manuales. «Recuperar estado anterior»
-  revierte esa modificación.
+Colisiones de id con `--on-collision fail|skip|suffix`; procedencia (sha256 del
+fuente) en `backend/data/import-log.jsonl`. Documentación:
+[`docs/UNIFIED_IMPORTER.md`](docs/UNIFIED_IMPORTER.md) y la auditoría previa
+[`docs/IMPORTERS_AUDIT.md`](docs/IMPORTERS_AUDIT.md).
 
 ## Pruebas
 
 ```powershell
-cd backend
-python -m pytest tests -q
-```
-
-```powershell
-cd frontend
-npm test
+cd backend;  python -m pytest tests -q     # backend
+cd ..\frontend
+npm test                                    # frontend
 npm run typecheck
 npm run build
 ```
 
-Las pruebas del backend usan un generador simulado y transportes HTTP simulados,
-por lo que **no gastan cuota de ningún proveedor**. La simulación existe solo en
-las pruebas: la interfaz siempre llama al backend real.
+Estado verificado el **2026-12-21**: **backend 312 + frontend 22 = 334 pruebas**,
+typecheck y build sin errores; ninguna prueba consume cuota real (proveedores
+simulados). Desglose en [`docs/TESTING.md`](docs/TESTING.md).
 
-## Arquitectura
+## Calidad artística
 
-- `frontend/` — Next.js + React + TypeScript. Una única pantalla, canvas HTML y CSS.
-- `backend/app/api/` — endpoints HTTP y esquemas Pydantic de request/response.
-- `backend/app/providers/` — adaptadores de Gemini, OpenAI-compatible y Anthropic, con parseo y errores comunes.
-- `backend/app/gemini/` — cliente `google-genai`, prompt de sistema y esquema JSON para Gemini.
-- `backend/app/commands/` — lenguaje de comandos tipado y validación estricta.
-- `backend/app/renderer/` — motor Pillow y codificación PNG en Base64.
-- `docs/` — requisitos, arquitectura, comandos, pruebas, hoja de ruta, decisiones, incidencias y evaluación artística.
+La corrección técnica **no** equivale a calidad artística. Existe una batería
+reproducible (`backend/scripts/art_eval.py`, 10 categorías × 16/32/64):
 
-El flujo completo y las decisiones de seguridad están en `docs/ARCHITECTURE.md`.
-El formato de comandos está en `docs/PIXEL_COMMANDS.md`.
+```powershell
+cd backend
+python -m scripts.art_eval --out ..\artifacts\art-eval            # requiere clave real
+python -m scripts.art_eval --out ..\artifacts\art-eval --dry-run  # solo estructura, simulado
+```
 
-## Limitaciones conocidas
+**La calidad artística NO está marcada como validada** sin revisión visual
+humana; el estado real está en [`docs/ART_EVALUATION.md`](docs/ART_EVALUATION.md).
 
-- Solo se usa en localhost; no hay autenticación, control de abuso ni persistencia.
-  **No está preparado para despliegue público.**
-- La clave viaja del navegador al backend por la conexión local y solo se usa en
-  la llamada al proveedor; no se guarda en localStorage, cookies, logs ni archivos.
-- La calidad del resultado depende de que el modelo configurado respete la salida
-  estructurada; una respuesta inválida produce un error legible, no una imagen falsa.
-- Anthropic no tiene modo JSON nativo: una respuesta mal formada se rechaza y hay
-  que reintentar.
-- Se soportan tres familias de proveedores; otros servicios solo entrarían si
-  exponen una API compatible con OpenAI.
-- Sin API key real no es posible comprobar una generación real; las pruebas
-  automatizadas cubren el resto del pipeline con mocks.
+## Seguridad
+
+- Claves solo en el entorno del servidor o (local) en un campo de la UI en
+  memoria; **nunca** en logs, base de datos, frontend ni commits.
+- `GET /api/config` solo informa `server_key_configured: true/false` y redacta
+  lo interno en modo demo.
+- La demo usa cookie firmada (`DEMO_COOKIE_SECRET`) e IP con hash
+  (`DEMO_IP_SALT`), ambas independientes de la clave del proveedor y en modo
+  *fail closed* si faltan; la cuota se reserva atómicamente en SQLite.
+
+## Límites conocidos
+
+Resumen en [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md):
+
+- Sin cuentas de usuario, galerías ni historial persistente de imágenes; el
+  estado editable vive en memoria (se pierde al recargar).
+- La demo SQLite es de proceso único (no escala a réplicas sin BD compartida).
+- Anthropic no tiene modo JSON nativo → validación estricta + reintento
+  correctivo acotado.
+- La calidad depende de que el modelo respete el contrato estricto de 11
+  comandos; no se muestran imágenes parciales como válidas.
+- forge40 no contiene amarillos/dorados: `--snap` informa de cada aproximación.
+
+## Documentación
+
+| Documento | Contenido |
+| --- | --- |
+| [`AGENTS.md`](AGENTS.md) | Reglas permanentes para agentes (léelo antes de tocar nada) |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitectura y flujo completo |
+| [`docs/PIXEL_COMMANDS.md`](docs/PIXEL_COMMANDS.md) | Contrato DSL de 11 comandos |
+| [`docs/UNIFIED_IMPORTER.md`](docs/UNIFIED_IMPORTER.md) | Importador unificado (FASE 7E) |
+| [`docs/IMPORTERS_AUDIT.md`](docs/IMPORTERS_AUDIT.md) | Auditoría previa (FASE 7D) |
+| [`docs/TESTING.md`](docs/TESTING.md) | Recuento y desglose de pruebas |
+| [`docs/ART_EVALUATION.md`](docs/ART_EVALUATION.md) | Evaluación artística (pendiente) |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) / [`docs/ROADMAP.md`](docs/ROADMAP.md) / [`docs/CURRENT_TASK.md`](docs/CURRENT_TASK.md) | Decisiones, hoja de ruta y tarea activa |
+
+## Estado
+
+Desarrollo local por fases con autorización explícita del usuario para cada
+operación sensible (push, merges, dependencias). **Ninguna fase publica ni
+despliega sin autorización.** Los números de este README reflejan ejecuciones
+verificadas de este repositorio; sin métricas inventadas.
+
+---
+
+*Proyecto personal de producción de assets para un juego en Godot con
+capacidades locales y coste $0 en lo posible. Verifica siempre la disponibilidad
+y el precio de los modelos en los catálogos oficiales.*
