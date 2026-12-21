@@ -30,13 +30,13 @@ cd frontend
 npx vitest run tests/library.test.ts
 ```
 
-## Recuento (verificado el 2026-12-14)
+## Recuento (verificado el 2026-12-21)
 
 | Conjunto | Ficheros | Pruebas |
 |---|---|---|
-| Backend | 10 | **249** |
+| Backend | 11 | **291** |
 | Frontend | 3 | **22** |
-| **Total** | 13 | **271** |
+| **Total** | 14 | **313** |
 
 Reparto backend por fichero (colección real, incluye parametrizaciones):
 
@@ -47,6 +47,7 @@ Reparto backend por fichero (colección real, incluye parametrizaciones):
 | `test_pattern_engine.py` | 34 |
 | `test_learning_engine.py` | 25 |
 | `test_api.py` | 25 |
+| `test_pattern_ingest.py` | 42 |
 | `test_renderer.py` | 16 |
 | `test_provider_integration.py` | 16 |
 | `test_pattern_api.py` | 15 |
@@ -163,6 +164,36 @@ Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
   `--dry-run` no escribe nada; un id ya presente en la biblioteca bloquea la
   importación sin tocar el patrón existente.
 
+`backend/tests/test_pattern_ingest.py` (núcleo de ingesta de la FASE 7E, 42 pruebas)
+
+- Gates de entrada: rechazo de no-RGBA, de tamaños distintos de 16/32/64
+  cuadrados y de alfa no binario; `alpha_threshold` cuantiza antes de
+  validar; archivo inexistente y PNG intacto tras guardar/cargar.
+- Conversión: roundtrip píxel a píxel, fusión vertical en `rect`, modo
+  estricto que rechaza color fuera de `forge40`, modo `snap` que aproxima y
+  reporta cada conversión, imagen sin píxeles opacos rechazada y
+  `snap_to_forge40` identidad dentro de la paleta.
+- Payload y verificación: metadatos de importación (`origin`, versión,
+  calidad), paleta ordenada y única, rechazo de más de 16 colores y de más
+  de `max_commands`, resoluciones solo crecientes, `canvas_size` (menor
+  lienzo permitido que contiene una rejilla no cuadrada), detección de
+  roundtrip inconsistente e instanciación de todas las resoluciones.
+- Grid specs: leyenda con comentarios, `name:` o nombre del fichero,
+  espejo horizontal que comparte la columna central (8 → 15), paleta
+  indexada `pico8` con `.` como transparente (bug latente del importador
+  original corregido), rechazo de caracteres desconocidos, filas
+  irregulares, grid ausente y color de leyenda inválido; roundtrip del
+  spec contra su imagen de referencia **con los colores ya en forge40**.
+- Spritesheets: detección de celda por separadores, división en bandas con
+  celdas uniformes y descarte de vacías, regresión de `is_empty_cell` (usa
+  el máximo del alfa, no el mínimo), rechazo de hojas sin separadores y de
+  bandas irregulares, división por mosaico con divisibilidad exigida,
+  `parse_cell`/`parse_grid` y flujo completo celda → gates → payload →
+  `Pattern` válido.
+- Persistencia: políticas de colisión `fail`/`skip`/`suffix` sobre un
+  almacén temporal (reserva de id sin escribir) y `import-log.jsonl` en
+  JSONL con marca de tiempo UTC; ninguna prueba toca la biblioteca real.
+
 `backend/tests/test_learning_engine.py` (Learning Engine, 25 pruebas)
 
 - Modelo de evento: id y marca de tiempo automáticos, rechazo de origen o
@@ -229,11 +260,12 @@ descripción de orígenes y estados en español, formato de fecha sin APIs de
 localización y marca de reimportable solo en eventos rechazados con copia
 completa.
 
-Resultado verificado el **2026-12-14** sobre `feature/pattern-engine`
-(tras la FASE 7C): **249 pruebas backend + 22 pruebas frontend = 271
-pruebas** pasan; `npm run typecheck` sin errores y `npm run build`
+Resultado verificado el **2026-12-21** sobre `feature/pattern-engine`
+(FASE 7E, núcleo de ingesta): **291 pruebas backend + 22 pruebas frontend
+= 313 pruebas** pasan; `npm run typecheck` sin errores y `npm run build`
 completado correctamente. La base 0.2 (`dc02f6e`) tenía 122 + 6; el resto se
-añadió en las FASES 1–5, en la FASE 7B (9) y en la FASE 7C (9).
+añadió en las FASES 1–5, en la FASE 7B (9), en la FASE 7C (9) y en la FASE
+7E (42).
 
 Recuerda: estas pruebas usan un proveedor simulado y **no validan la calidad
 artística** (ver `docs/ART_EVALUATION.md`).

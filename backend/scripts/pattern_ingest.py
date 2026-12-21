@@ -281,6 +281,22 @@ def default_resolutions(size: int) -> list[int]:
     return [candidate for candidate in ALLOWED_SIZES if candidate >= size]
 
 
+def canvas_size(width: int, height: int) -> int:
+    """Menor lienzo permitido (16/32/64) que contiene una rejilla `width x height`.
+
+    El DSL solo trabaja en cuadrados de tamaño permitido; una rejilla de
+    specs no cuadrada (p. ej. 15x16 tras el espejo) se ancla en la esquina
+    superior izquierda de ese lienzo.
+    """
+    needed = max(width, height)
+    for size in ALLOWED_SIZES:
+        if size >= needed:
+            return size
+    raise ImportFailure(
+        f"La rejilla {width}x{height} supera el máximo del DSL (64)."
+    )
+
+
 def build_payload(
     pattern_id: str,
     category: str,
@@ -314,7 +330,11 @@ def build_payload(
 
 
 def _reference_image(legend: dict[str, str], rows: list[str]) -> Image.Image:
-    """Rasteriza un grid spec a PNG de referencia para el roundtrip."""
+    """Rasteriza un grid spec a PNG de referencia para el roundtrip.
+
+    Los colores se mapean a forge40 igual que en la conversión: la
+    referencia es lo que el patrón resultante va a dibujar de verdad.
+    """
     height = len(rows)
     width = len(rows[0])
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -323,7 +343,7 @@ def _reference_image(legend: dict[str, str], rows: list[str]) -> Image.Image:
         for x, char in enumerate(row):
             colour = legend.get(char, "")
             if colour:
-                r, g, b = _rgb(colour)
+                r, g, b = _rgb(snap_to_forge40(colour))
                 pixels[x, y] = (r, g, b, 255)
     return image
 
@@ -451,6 +471,9 @@ def parse_spec(path: Path, mirror_x: bool) -> tuple[dict[str, str], list[str]]:
         legend["."] = ""
     if not legend:
         raise ImportFailure("El spec no declara legend ni paleta conocida.")
+    unknown = sorted({char for row in rows for char in row if char not in legend})
+    if unknown:
+        raise ImportFailure(f"Carácter sin legend en el grid: {unknown[0]!r}")
     if mirror_x:
         rows = [row + row[-2::-1] for row in rows]
     return legend, rows
