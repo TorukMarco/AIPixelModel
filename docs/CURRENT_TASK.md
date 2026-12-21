@@ -164,7 +164,8 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
 ## Punto exacto de continuidad
 
 - Rama: **`master`**, con el merge de `feature/pattern-engine` (cierre
-  `b704cc3`) autorizado por el usuario (DECISIONS D21). Cadena de la
+  `b704cc3`) autorizado por el usuario (DECISIONS D21). Commit de
+  unificación: **`07a67c4`**. Cadena de la
   feature: `recovery/0.2` → `dc02f6e` → `a6f9cad` → `6322b46` → `d2c300a` →
   `e174409` → `eeb9d1b` → `cb2badb` → `3265dbb` → `e5e0af7` → `88f44b1` →
   `64480ec` → `bc2d0db` → `898ee4e` → `2fa0923` → `2d3f754` → `27ff103` →
