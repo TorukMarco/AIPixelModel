@@ -34,9 +34,9 @@ npx vitest run tests/library.test.ts
 
 | Conjunto | Ficheros | Pruebas |
 |---|---|---|
-| Backend | 11 | **291** |
+| Backend | 12 | **312** |
 | Frontend | 3 | **22** |
-| **Total** | 14 | **313** |
+| **Total** | 15 | **334** |
 
 Reparto backend por fichero (colección real, incluye parametrizaciones):
 
@@ -47,7 +47,8 @@ Reparto backend por fichero (colección real, incluye parametrizaciones):
 | `test_pattern_engine.py` | 34 |
 | `test_learning_engine.py` | 25 |
 | `test_api.py` | 25 |
-| `test_pattern_ingest.py` | 42 |
+| `test_pattern_ingest.py` | 46 |
+| `test_import_assets.py` | 17 |
 | `test_renderer.py` | 16 |
 | `test_provider_integration.py` | 16 |
 | `test_pattern_api.py` | 15 |
@@ -164,7 +165,7 @@ Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
   `--dry-run` no escribe nada; un id ya presente en la biblioteca bloquea la
   importación sin tocar el patrón existente.
 
-`backend/tests/test_pattern_ingest.py` (núcleo de ingesta de la FASE 7E, 42 pruebas)
+`backend/tests/test_pattern_ingest.py` (núcleo de ingesta de la FASE 7E, 46 pruebas)
 
 - Gates de entrada: rechazo de no-RGBA, de tamaños distintos de 16/32/64
   cuadrados y de alfa no binario; `alpha_threshold` cuantiza antes de
@@ -176,8 +177,12 @@ Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
 - Payload y verificación: metadatos de importación (`origin`, versión,
   calidad), paleta ordenada y única, rechazo de más de 16 colores y de más
   de `max_commands`, resoluciones solo crecientes, `canvas_size` (menor
-  lienzo permitido que contiene una rejilla no cuadrada), detección de
-  roundtrip inconsistente e instanciación de todas las resoluciones.
+  lienzo permitido que contiene una rejilla no cuadrada), `pad_to_canvas`
+  (anclaje arriba-izquierda de celdas no cuadradas),
+  `normalized_reference` (la referencia de roundtrip en modo snap son los
+  colores ya aproximados), `validate_pattern_dsl` (misma puerta que el
+  almacén, para pre-validar el lote), detección de roundtrip inconsistente
+  e instanciación de todas las resoluciones.
 - Grid specs: leyenda con comentarios, `name:` o nombre del fichero,
   espejo horizontal que comparte la columna central (8 → 15), paleta
   indexada `pico8` con `.` como transparente (bug latente del importador
@@ -191,8 +196,28 @@ Reparto frontend: `pixelEditor.test.ts` 9, `library.test.ts` 11,
   `parse_cell`/`parse_grid` y flujo completo celda → gates → payload →
   `Pattern` válido.
 - Persistencia: políticas de colisión `fail`/`skip`/`suffix` sobre un
-  almacén temporal (reserva de id sin escribir) y `import-log.jsonl` en
-  JSONL con marca de tiempo UTC; ninguna prueba toca la biblioteca real.
+  almacén temporal (reserva de id sin escribir), colisión **dentro del
+  propio lote** (dos veces el mismo id en una importación por lote) y
+  `import-log.jsonl` en JSONL con marca de tiempo UTC; ninguna prueba toca
+  la biblioteca real.
+
+`backend/tests/test_import_assets.py` (CLI unificado de la FASE 7E, 17 pruebas)
+
+- PNG: importación completa con metadatos, tags y registro de procedencia
+  (sha256 del fuente); colisión en `fail` sin tocar el almacén; `skip` no
+  escribe nada nuevo y `suffix` crea el segundo id; `--dry-run` no crea ni
+  el almacén ni el log; estricto rechaza color fuera de `forge40` sin
+  escribir y `--snap` lo aproxima con informe en revisión y log;
+  `--resolutions` y `--quality` respetados.
+- Hojas: autodetección con celdas vacías omitidas e ids por posición,
+  `--cell` sobre hoja empaquetada, recorte por `--atlas` con `frames`, y
+  hoja sin contenido que falla limpiamente.
+- Grid specs: archivo único con id del campo `name:`, directorio con todos
+  los `.txt` (una entrada de log por fuente), `--mirror-x` que amplía el
+  dibujo, y `--id` rechazado con varios specs.
+- Validación de argumentos: `--cell`/`--mirror-x` de fuentes equivocadas,
+  `--id` ilegal, `--quality` fuera de rango y categoría desconocida
+  (sale 2 de argparse); entrada inexistente sale 1 con mensaje claro.
 
 `backend/tests/test_learning_engine.py` (Learning Engine, 25 pruebas)
 
@@ -261,11 +286,11 @@ localización y marca de reimportable solo en eventos rechazados con copia
 completa.
 
 Resultado verificado el **2026-12-21** sobre `feature/pattern-engine`
-(FASE 7E, núcleo de ingesta): **291 pruebas backend + 22 pruebas frontend
-= 313 pruebas** pasan; `npm run typecheck` sin errores y `npm run build`
-completado correctamente. La base 0.2 (`dc02f6e`) tenía 122 + 6; el resto se
-añadió en las FASES 1–5, en la FASE 7B (9), en la FASE 7C (9) y en la FASE
-7E (42).
+(FASE 7E, núcleo de ingesta + CLI unificado): **312 pruebas backend + 22
+pruebas frontend = 334 pruebas** pasan; `npm run typecheck` sin errores y
+`npm run build` completado correctamente. La base 0.2 (`dc02f6e`) tenía
+122 + 6; el resto se añadió en las FASES 1–5, en la FASE 7B (9), en la
+FASE 7C (9) y en la FASE 7E (63).
 
 Recuerda: estas pruebas usan un proveedor simulado y **no validan la calidad
 artística** (ver `docs/ART_EVALUATION.md`).

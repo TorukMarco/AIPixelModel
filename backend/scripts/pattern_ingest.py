@@ -34,7 +34,9 @@ if str(BACKEND_ROOT) not in sys.path:
 from PIL import Image  # noqa: E402
 
 from app.commands.models import Drawing  # noqa: E402
+from app.commands.validator import validate_drawing  # noqa: E402
 from app.core.config import settings  # noqa: E402
+from app.core.errors import CommandValidationError  # noqa: E402
 from app.pattern_engine.compose import instantiate_centered  # noqa: E402
 from app.pattern_engine.models import Pattern  # noqa: E402
 from app.pattern_engine.store import PatternStore  # noqa: E402
@@ -113,29 +115,25 @@ def file_sha256(path: Path) -> str | None:
 # -- Entrada: PNG ------------------------------------------------------------
 
 
-def validate_image(
-    image: Image.Image, alpha_threshold: int | None = None
-) -> Image.Image:
-    """Valida una imagen en memoria (RGBA, tamaño permitido, alfa binario).
+def quantize_alpha(image: Image.Image, threshold: int) -> None:
+    """Cuantiza el alfa en lugar: alfa >= umbral -> 255, resto -> 0.
 
-    Con `alpha_threshold` los semitransparentes se cuantizan antes de
-    validar: alfa >= umbral -> 255, resto -> 0 (para hojas de terceros).
+    Para hojas de terceros con semi-transparencia; debe llantearse antes de
+    `check_binary_alpha`.
     """
-    if image.mode != "RGBA":
-        raise ImportFailure(f"El PNG debe ser RGBA, es {image.mode}.")
     width, height = image.size
-    if width != height or width not in ALLOWED_SIZES:
-        raise ImportFailure(
-            f"El PNG debe ser cuadrado de {ALLOWED_SIZES}, es {width}x{height}."
-        )
-    if alpha_threshold is not None:
-        pixels = image.load()
-        for y in range(height):
-            for x in range(width):
-                pixels[x, y] = (
-                    *pixels[x, y][:3],
-                    255 if pixels[x, y][3] >= alpha_threshold else 0,
-                )
+    pixels = image.load()
+    for y in range(height):
+        for x in range(width):
+            pixels[x, y] = (
+                *pixels[x, y][:3],
+                255 if pixels[x, y][3] >= threshold else 0,
+            )
+
+
+def check_binary_alpha(image: Image.Image) -> None:
+    """Rechaza el alfa semitransparente (el arte del proyecto es binario)."""
+    width, height = image.size
     pixels = image.load()
     for y in range(height):
         for x in range(width):
@@ -145,6 +143,26 @@ def validate_image(
                     f"Alfa no binario en ({x},{y}): {alpha}. "
                     "El arte del proyecto usa alfa binario (sin semi-transparencia)."
                 )
+
+
+def validate_image(
+    image: Image.Image, alpha_threshold: int | None = None
+) -> Image.Image:
+    """Valida una imagen en memoria (RGBA, tamaño permitido, alfa binario).
+
+    Con `alpha_threshold` los semitransparentes se cuantizan antes de
+    validar (para hojas de terceros).
+    """
+    if image.mode != "RGBA":
+        raise ImportFailure(f"El PNG debe ser RGBA, es {image.mode}.")
+    width, height = image.size
+    if width != height or width not in ALLOWED_SIZES:
+        raise ImportFailure(
+            f"El PNG debe ser cuadrado de {ALLOWED_SIZES}, es {width}x{height}."
+        )
+    if alpha_threshold is not None:
+        quantize_alpha(image, alpha_threshold)
+    check_binary_alpha(image)
     return image
 
 
@@ -297,6 +315,22 @@ def canvas_size(width: int, height: int) -> int:
     )
 
 
+def pad_to_canvas(image: Image.Image) -> Image.Image:
+    """Ancla una imagen en la esquina superior izquierda de un lienzo 16/32/64.
+
+    Permite importar celdas no cuadradas (p. ej. un sprite de 15x16 de una
+    hoja) sobre el lienzo cuadrado que exige el DSL. Si ya es un lienzo
+    permitido, la devuelve tal cual.
+    """
+    width, height = image.size
+    size = canvas_size(width, height)
+    if (width, height) == (size, size):
+        return image
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(image, (0, 0))
+    return canvas
+
+
 def build_payload(
     pattern_id: str,
     category: str,
@@ -327,6 +361,27 @@ def build_payload(
         "origin": "imported",
         "quality_estimated": quality,
     }
+
+
+def normalized_reference(image: Image.Image) -> Image.Image:
+    """Copia de la imagen con cada color opaco ya mapeado a forge40.
+
+    Es la referencia de roundtrip: en modo snap el patrón dibuja los
+    colores aproximados, no los originales (en modo estricto la imagen ya
+    está en forge40 y esta función es identidad).
+    """
+    width, height = image.size
+    source = image.load()
+    result = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    target = result.load()
+    for y in range(height):
+        for x in range(width):
+            r, g, b, alpha = source[x, y]
+            if alpha == 0:
+                continue
+            red, green, blue = _rgb(snap_to_forge40(f"#{r:02x}{g:02x}{b:02x}"))
+            target[x, y] = (red, green, blue, 255)
+    return result
 
 
 def _reference_image(legend: dict[str, str], rows: list[str]) -> Image.Image:
@@ -385,6 +440,27 @@ def verify_resolutions(pattern: Pattern) -> None:
             raise ImportFailure(
                 f"No se pudo instanciar '{pattern.id}' en {resolution}: {exc}"
             ) from None
+
+
+def validate_pattern_dsl(pattern: Pattern) -> None:
+    """Valida el patrón como fragmento DSL legal (misma puerta que el almacén).
+
+    Se ejecuta para TODO el lote antes del primer guardado: si algo no
+    valida, no se escribe ni un patrón.
+    """
+    raw = {
+        "width": pattern.structure.size,
+        "height": pattern.structure.size,
+        "background": None,
+        "palette": pattern.palette,
+        "commands": [
+            command.model_dump(mode="json") for command in pattern.structure.commands
+        ],
+    }
+    try:
+        validate_drawing(raw)
+    except CommandValidationError as exc:
+        raise ImportFailure(f"Patrón '{pattern.id}' inválido: {exc.message}") from None
 
 
 # -- Adaptador: grid specs (formato de la otra sesión, lógica adoptada) ------
@@ -638,23 +714,37 @@ def is_empty_cell(image: Image.Image) -> bool:
 # -- Persistencia: colisiones, guardado y procedencia -----------------------
 
 
-def allocate_id(store: PatternStore, pattern: Pattern, on_collision: str) -> Pattern | None:
-    """Aplica la política de colisiones. `None` significa «omítelo»."""
-    if store.get(pattern.id) is None:
+def allocate_id(
+    store: PatternStore,
+    pattern: Pattern,
+    on_collision: str,
+    taken: frozenset[str] | set[str] = frozenset(),
+) -> Pattern | None:
+    """Aplica la política de colisiones. `None` significa «omítelo».
+
+    `taken` añade los ids ya reservados en el propio lote: una importación
+    por lote no debe poder escribir dos veces el mismo id aunque ninguno
+    exista aún en la biblioteca.
+    """
+
+    def free(candidate: str) -> bool:
+        return candidate not in taken and store.get(candidate) is None
+
+    if free(pattern.id):
         return pattern
     if on_collision == "fail":
         raise ImportFailure(
-            f"El patrón '{pattern.id}' ya existe; nada se sobrescribe "
-            "(usa --on-collision skip|suffix para decidirlo)."
+            f"El patrón '{pattern.id}' ya existe (biblioteca o propio lote); "
+            "nada se sobrescribe (usa --on-collision skip|suffix para decidirlo)."
         )
     if on_collision == "skip":
         return None
     if on_collision == "suffix":
         for number in range(2, 1000):
-            candidate = f"{pattern.id}-{number}"[:64]
-            if re.fullmatch(r"^[a-z0-9][a-z0-9_-]{0,63}$", candidate):
-                if store.get(candidate) is None:
-                    return pattern.model_copy(update={"id": candidate})
+            suffix = f"-{number}"
+            candidate = f"{pattern.id[: 64 - len(suffix)]}{suffix}"
+            if free(candidate):
+                return pattern.model_copy(update={"id": candidate})
         raise ImportFailure(f"No se encontró un id libre para '{pattern.id}'.")
     raise ImportFailure(f"Política de colisión desconocida: {on_collision!r}.")
 
@@ -663,7 +753,14 @@ def allocate_ids(
     store: PatternStore, patterns: list[Pattern], on_collision: str
 ) -> list[Pattern | None]:
     """Reserva todos los ids ANTES de escribir nada (política fail = atómico)."""
-    return [allocate_id(store, pattern, on_collision) for pattern in patterns]
+    taken: set[str] = set()
+    allocated: list[Pattern | None] = []
+    for pattern in patterns:
+        result = allocate_id(store, pattern, on_collision, taken)
+        if result is not None:
+            taken.add(result.id)
+        allocated.append(result)
+    return allocated
 
 
 def append_import_log(entry: dict, path: Path | None = None) -> Path:

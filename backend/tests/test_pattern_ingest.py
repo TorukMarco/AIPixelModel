@@ -204,6 +204,46 @@ def test_canvas_size_picks_smallest_allowed_square() -> None:
         ingest.canvas_size(65, 65)
 
 
+def test_pad_to_canvas_anchors_top_left() -> None:
+    frame = Image.new("RGBA", (15, 16), (0, 0, 0, 0))
+    frame.putpixel((0, 0), (0x64, 0xA0, 0x3C, 255))
+    canvas = ingest.pad_to_canvas(frame)
+    assert canvas.size == (16, 16)
+    assert canvas.getpixel((0, 0)) == (0x64, 0xA0, 0x3C, 255)
+    assert canvas.getpixel((15, 15)) == (0, 0, 0, 0)  # columna de relleno
+    already = asset_image()
+    assert ingest.pad_to_canvas(already) is already  # sin copia inútil
+    with pytest.raises(ingest.ImportFailure, match="64"):
+        ingest.pad_to_canvas(Image.new("RGBA", (80, 80)))
+
+
+def test_validate_pattern_dsl_matches_the_store_gate() -> None:
+    pattern = Pattern.model_validate(payload_for(ingest.image_to_commands(asset_image())))
+    ingest.validate_pattern_dsl(pattern)  # no raise
+    broken = Pattern.model_validate(
+        payload_for([{"type": "pixel", "x": 20, "y": 0, "color": "#64a03c"}])
+    )
+    with pytest.raises(ingest.ImportFailure, match="inválido"):
+        ingest.validate_pattern_dsl(broken)
+
+
+def test_normalized_reference_applies_the_snap() -> None:
+    """La referencia de roundtrip en modo snap son los colores aproximados."""
+    image = asset_image()
+    image.putpixel((4, 4), (0x12, 0x34, 0x56, 255))
+    normalized = ingest.normalized_reference(image)
+    red, green, blue, alpha = normalized.getpixel((4, 4))
+    assert f"#{red:02x}{green:02x}{blue:02x}" == ingest.snap_to_forge40("#123456")
+    assert alpha == 255
+    # el roundtrip pasa contra la referencia normalizada, no contra el original
+    commands, _ = ingest.image_to_commands_snap(image)
+    pattern = Pattern.model_validate(payload_for(commands))
+    ingest.verify_roundtrip(pattern, normalized)
+    # en modo estricto sobre una imagen ya en forge40 es identidad
+    clean = asset_image()
+    assert list(ingest.normalized_reference(clean).getdata()) == list(clean.getdata())
+
+
 def test_verify_roundtrip_detects_mismatch() -> None:
     source = asset_image()
     other = asset_image()
@@ -441,6 +481,26 @@ def test_allocate_id_policies(tmp_path: Path) -> None:
     assert store.get("existe-7e-2") is None  # aún no escrito: solo reserva
     # ids libres pasan intactos
     assert ingest.allocate_id(store, fresh, "fail") is fresh
+
+
+def test_allocate_ids_handles_batch_duplicates(tmp_path: Path) -> None:
+    """Un lote no puede escribir dos veces el mismo id (ni contra la biblioteca)."""
+    store = PatternStore(tmp_path / "store")
+    first = stored_pattern("lote-a")
+    duplicate = stored_pattern("lote-a")  # repetido dentro del propio lote
+    # fail: el segundo id repetido aborta el lote entero
+    with pytest.raises(ingest.ImportFailure, match="ya existe"):
+        ingest.allocate_ids(store, [first, duplicate], "fail")
+    # skip: se conserva solo el primero
+    skipped = ingest.allocate_ids(store, [first, duplicate], "skip")
+    assert [p.id if p else None for p in skipped] == ["lote-a", None]
+    # suffix: el segundo recibe un id libre
+    suffixed = ingest.allocate_ids(store, [first, duplicate], "suffix")
+    assert [p.id if p else None for p in suffixed] == ["lote-a", "lote-a-2"]
+    # además, un id ya presente en la biblioteca sigue bloqueando con fail
+    store.save(first)
+    with pytest.raises(ingest.ImportFailure, match="ya existe"):
+        ingest.allocate_ids(store, [stored_pattern("lote-a")], "fail")
 
 
 def test_append_import_log_writes_jsonl_with_timestamp(tmp_path: Path) -> None:
