@@ -163,6 +163,14 @@ export function usePixelForge(config: AppConfig | null) {
     setError(null);
   }
 
+  /** Load a locally composed image (pattern library) into the canvas. */
+  function loadExternalImage(result: Awaited<ReturnType<typeof generatePixelArt>>) {
+    setImage(result);
+    setPreviousImage(null);
+    setZoom(ZOOM_FOR_SIZE[result.width as Resolution] ?? 8);
+    setError(null);
+  }
+
   return {
     apiKey,
     setApiKey,
@@ -193,6 +201,7 @@ export function usePixelForge(config: AppConfig | null) {
     handlePointer,
     handleDownload,
     restorePrevious,
+    loadExternalImage,
   };
 }
 

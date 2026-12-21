@@ -171,6 +171,7 @@ class ArtDirection(StrictModel):
 class PatchPayload(StrictModel):
     """A localized modification: only commands to apply over the current image."""
 
+    palette: Palette | None = None
     commands: Annotated[list[Command], Field(min_length=1, max_length=settings.max_commands)]
 
 

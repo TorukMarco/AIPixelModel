@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 import DemoStudio from "@/components/DemoStudio";
+import LearningPanel from "@/components/LearningPanel";
+import LibraryPanel from "@/components/LibraryPanel";
 import LocalStudio from "@/components/LocalStudio";
 import { usePixelForge } from "@/hooks/usePixelForge";
 import { getAppConfig } from "@/services/api";
@@ -13,6 +15,7 @@ export default function PixelForgeApp() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [libraryToken, setLibraryToken] = useState(0);
   const controller = usePixelForge(config);
 
   useEffect(() => {
@@ -65,6 +68,18 @@ export default function PixelForgeApp() {
   return config.mode === "demo" ? (
     <DemoStudio config={config} controller={controller} notice={notice} loading={loading} />
   ) : (
-    <LocalStudio controller={controller} notice={notice} loading={loading} />
+    <LocalStudio controller={controller} notice={notice} loading={loading}>
+      <LibraryPanel
+        currentImage={controller.image}
+        promptSuggestion={controller.prompt}
+        refreshToken={libraryToken}
+        onImageLoaded={controller.loadExternalImage}
+      />
+      <LearningPanel
+        currentImage={controller.image}
+        promptSuggestion={controller.prompt}
+        onLibraryChanged={() => setLibraryToken((token) => token + 1)}
+      />
+    </LocalStudio>
   );
 }

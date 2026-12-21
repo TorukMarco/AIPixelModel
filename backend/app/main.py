@@ -17,8 +17,10 @@ app = FastAPI(title="Pixel Forge AI", version="0.4.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
+    # Credentials only when the origin list is explicit (never with "*");
+    # DELETE serves the pattern library endpoints (FASE 2).
     allow_credentials=settings.cors_allow_credentials and "*" not in settings.cors_origins,
-    allow_methods=["POST", "GET"],
+    allow_methods=["POST", "GET", "DELETE"],
     allow_headers=["Content-Type"],
 )
 

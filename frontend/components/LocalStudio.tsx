@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import EditorPanel from "@/components/EditorPanel";
 import GenerationForm from "@/components/GenerationForm";
 import type { PixelForgeController } from "@/hooks/usePixelForge";
@@ -9,10 +11,13 @@ export default function LocalStudio({
   controller,
   notice,
   loading,
+  children,
 }: {
   controller: PixelForgeController;
   notice: string | null;
   loading: boolean;
+  /** Pattern library and learning panels (feature line), rendered inside the card. */
+  children?: ReactNode;
 }) {
   return (
     <main className="page">
@@ -52,6 +57,7 @@ export default function LocalStudio({
         </div>
 
         <EditorPanel controller={controller} />
+        {children}
       </section>
     </main>
   );

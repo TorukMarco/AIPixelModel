@@ -136,3 +136,9 @@ class ProviderQuotaError(AppError):
         "El proveedor está temporalmente indisponible por cuota o límites. "
         "No se ha consumido ninguno de tus usos; inténtalo más tarde."
     )
+
+
+class PatternNotFoundError(AppError):
+    status_code = 404
+    code = "pattern_not_found"
+    default_message = "El patrón solicitado no existe."

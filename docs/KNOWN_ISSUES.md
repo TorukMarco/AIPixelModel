@@ -1,4 +1,22 @@
-# Problemas conocidos y riesgos — 0.4
+# Problemas conocidos y riesgos
+
+## Estado del repositorio (2026-12-13; actualizado 2026-12-21)
+
+- La rama de trabajo de las FASES 1–7E fue `feature/pattern-engine`, nacida
+  de `recovery/0.2` sobre el commit de cierre `dc02f6e`.
+- `recovery/0.2` quedó en `6322b46` y **ya no es la rama de trabajo**: solo
+  conserva la base recuperada.
+- **Unificación autorizada (2026-12-21):** el usuario autorizó push, README
+  unificado y unificar `feature/pattern-engine` en `master`
+  (ver `DECISIONS.md` D21), con la rama de seguridad
+  `backup/pre-unificacion-7e-2026-12-21`. Siguen sin tocarse y no deben
+  eliminarse ni reescribirse: `recovery/0.4-stable` / `v0.4-finalizacion` =
+  `e1c7f93`, los respaldos `backup/beta-2026-12-07` y
+  `backup/pre-0.2-recovery-2026-12-07`, y el stash
+  `backup-beta-before-0.4-recovery`.
+- `backend/data/` (biblioteca de patrones y registro de aprendizaje) está
+  excluido del repositorio desde la FASE 6B: los datos locales se conservan
+  en disco pero nunca se versionan.
 
 ## Resueltos en 0.4
 
@@ -54,6 +72,8 @@
   Los límites por minuto del proveedor pueden devolver 429.
 - Warnings no bloqueantes: `google-genai` `DeprecationWarning`, Starlette `httpx2` en `TestClient`.
 - `npm`/`pip` no fijados a un solo gestor extra; requisitos base Python 3.10+/Node 18+.
+- Deshacer/rehacer actúa sobre el buffer de píxeles; el registro enviado como contexto al proveedor incluye todas las ediciones manuales de la sesión, incluso las ya deshechas.
+- No se hará push a GitHub sin autorización explícita.
 
 ## Reintentos: interacción con cuota
 
@@ -61,3 +81,24 @@
 - Visitante descuenta **una vez** al éxito final; fallo interno/proveedor no descuenta.
 - Cuota del proveedor `record_provider_failure` **una vez** al fallo final; no duplicado por reintento.
 - Reintento 429 no supera el límite por visitante (bajo el lock por visitante).
+
+## Mejoras futuras (aplazadas en la FASE 6B)
+
+Pendientes de autorización; ninguno bloquea el funcionamiento actual.
+
+- **CI (GitHub Actions) — prioridad alta.** Ejecutaría las 253 pruebas, el
+  `typecheck` y el `build` en cada push. Utilidad: hoy nada verifica el
+  repositorio salvo que alguien lance los comandos a mano, así que una
+  regresión puede entrar sin detectarse. Coste bajo, sin dependencias nuevas
+  en el proyecto.
+- **Linter y formatter (`ruff` en Python, `eslint` + `prettier` en el
+  frontend) — prioridad media.** Detecta estilo, código muerto y errores
+  comunes antes de ejecutar las pruebas. Utilidad: reduce ruido en revisiones
+  y unifica formato. Coste: introduce dependencias de desarrollo y puede
+  requerir un primer formato de todo el árbol.
+- **Lockfile de dependencias — prioridad media.** Anclar las versiones
+  efectivamente usadas (hoy `requirements.txt` solo declara rangos y el
+  frontend usa rangos en `package.json`). Utilidad: evita que una publicación
+  ajena rompa el build sin aviso. Coste: hay que regenerarlo y actualizarlo de
+  forma deliberada; por eso se aplazó para no cambiar versiones sin
+  autorización.

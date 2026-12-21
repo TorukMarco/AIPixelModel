@@ -74,7 +74,21 @@ class OpenAICompatibleGenerator(DrawingGenerator):
     ) -> None:
         self.model = model if model is not None else settings.ai_model
         self.base_url = (base_url or settings.openai_base_url).rstrip("/")
-        self._client = client or httpx.Client(timeout=settings.provider_timeout_seconds)
+        self._client = client
+
+    def _post_chat(self, api_key: str, body: dict[str, Any]) -> httpx.Response:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        url = f"{self.base_url}/chat/completions"
+        try:
+            if self._client is not None:
+                return self._client.post(url, headers=headers, json=body)
+            with httpx.Client(timeout=settings.provider_timeout_seconds) as client:
+                return client.post(url, headers=headers, json=body)
+        except httpx.HTTPError:
+            raise GeminiConnectionError() from None
 
     def generate(self, prompt: str, api_key: str, size: int | None = None) -> Drawing:
         if not self.model:
@@ -96,23 +110,16 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         ]
         if corrective_hint:
             messages.append({"role": "user", "content": corrective_hint})
-        try:
-            response = self._client.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "response_format": {"type": "json_object"},
-                    "temperature": 1.0,
-                    "max_tokens": 8192,
-                },
-            )
-        except httpx.HTTPError:
-            raise GeminiConnectionError() from None
+        response = self._post_chat(
+            api_key,
+            {
+                "model": self.model,
+                "messages": messages,
+                "response_format": {"type": "json_object"},
+                "temperature": 1.0,
+                "max_tokens": 8192,
+            },
+        )
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text, response.headers)
@@ -143,7 +150,6 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         instruction = build_patch_user_prompt(
             prompt, build_patch_context(base, manual_edits), size
         )
-
         def operation(corrective_hint: str | None) -> Drawing:
             return self._patch_once(instruction, api_key, base, size, corrective_hint)
 
@@ -163,23 +169,16 @@ class OpenAICompatibleGenerator(DrawingGenerator):
         ]
         if corrective_hint:
             messages.append({"role": "user", "content": corrective_hint})
-        try:
-            response = self._client.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "response_format": {"type": "json_object"},
-                    "temperature": 1.0,
-                    "max_tokens": 8192,
-                },
-            )
-        except httpx.HTTPError:
-            raise GeminiConnectionError() from None
+        response = self._post_chat(
+            api_key,
+            {
+                "model": self.model,
+                "messages": messages,
+                "response_format": {"type": "json_object"},
+                "temperature": 1.0,
+                "max_tokens": 8192,
+            },
+        )
 
         if response.status_code >= 400:
             raise map_http_error(response.status_code, response.text, response.headers)

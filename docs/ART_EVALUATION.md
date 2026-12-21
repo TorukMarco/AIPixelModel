@@ -7,6 +7,11 @@ Las pruebas visuales se realizaron con un proveedor **simulado local** que gener
 comandos deterministas (árbol con tronco, copa, capa de luz y cluster de brillo).
 Eso valida el pipeline, **no demuestra que la calidad artística del modelo haya mejorado**.
 
+Actualización 2026-12-09: la verificación **técnica** de la base recuperada
+(`recovery/0.2`, commit `dc02f6e`) se repitió con éxito — 122 pruebas backend +
+6 frontend, typecheck y build correctos (detalles en `docs/TESTING.md`). La
+evaluación artística de abajo sigue **pendiente**: no ha cambiado su estado.
+
 ## Instrucciones de referencia
 
 1. Árbol antiguo de fantasía.
@@ -18,6 +23,17 @@ Eso valida el pipeline, **no demuestra que la calidad artística del modelo haya
 Cada una debe probarse en 16 × 16, 32 × 32 y 64 × 64 con una clave real del
 proveedor configurado (`AI_PROVIDER=openai-compatible` para OpenRouter, o el que
 elija el usuario).
+
+### Nota sobre el modo local (FASE 7A, 2026-12-13)
+
+Las cinco instrucciones anteriores **no son ejecutables en modo local**
+(`fallback: "local"`): ese modo no tiene modelo, solo compone patrones
+existentes de la biblioteca, así que no puede interpretar las descripciones.
+Por eso la evaluación de arriba sigue **pendiente de una clave real** y no se
+ha modificado su planteamiento. Como línea base visual alternativa se creó un
+benchmark local con `pixel-art-forge` (8 assets, `audit` 64/64 PASS,
+compatibilidad Godot verificada) documentado en
+`docs/LOCAL_ART_BENCHMARK.md`.
 
 ## Criterios a evaluar
 
@@ -63,7 +79,19 @@ Esto demuestra que 0.2 es funcional y editable; **no sustituye la evaluación ar
 ## Cómo completar la evaluación
 
 1. Arrancar backend con la configuración del proveedor y una clave real.
-2. Generar las cinco instrucciones en las tres resoluciones.
+2. Generar las cinco instrucciones en las tres resoluciones. Puede usarse el
+   script local `backend/scripts/eval_quality.py` (FASE 5b), que produce los
+   PNG y los comandos en `docs/evaluation/` con la tabla pendiente de rellenar:
+
+   ```powershell
+   cd backend
+   python scripts/eval_quality.py --confirm --api-key TU_CLAVE
+   # o con la variable de entorno PIXEL_EVAL_API_KEY
+   ```
+
+   El script **requiere `--confirm`** (gasta cuota real), nunca guarda ni
+   imprime la clave, y **no se ejecuta en las pruebas**. Solo genera
+   materiales: no valida calidad por sí mismo.
 3. Capturar capturas de pantalla y rellenar la tabla anterior con observaciones reales.
 4. Comparar con el mismo prompt en el tag `v0.1.0-mvp`.
 5. Registrar aquí los resultados; no marcar la mejora artística como verificada sin evidencia.

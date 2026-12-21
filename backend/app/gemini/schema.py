@@ -89,12 +89,13 @@ ART_DIRECTION_SCHEMA: dict[str, Any] = {
 PATCH_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
+        "palette": PALETTE,
         "commands": {
             "type": "array",
             "minItems": 1,
             "maxItems": settings.max_commands,
             "items": COMMAND_SCHEMA,
-        }
+        },
     },
     "required": ["commands"],
     "additionalProperties": False,

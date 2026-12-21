@@ -116,3 +116,31 @@ es una única transacción.
 comparten `usePixelForge`, `GenerationForm`, `EditorPanel`, `PixelCanvas` y
 `EditorToolbar`. La separación es de presentación: no hay backend, render ni
 contratos duplicados.
+## D19. Recuperación de la 0.2 como base (2026-12)
+
+Se recupera la versión 0.2 como base de desarrollo nuevo en la rama local
+`recovery/0.2`, partiendo exactamente del commit de cierre
+`dc02f6e9548d4b79604c0b4cf61d03e22eac0d19` (tag `v0.2.0`). Los respaldos permanecen
+intactos. Los cambios de 0.3/0.4/0.5 no se incorporaban sin autorización
+explícita; el 2026-12-21 el usuario autorizó push, README y la unificación
+a `master` (ver D21). Prioridad: estabilizar la experiencia de 0.2 antes de añadir
+funcionalidades.
+
+## D20. Documentación y reglas para Antigravity (2026-12)
+
+`AGENTS.md` en la raíz es el contexto permanente de los agentes (sin
+frontmatter, siempre activo). Las reglas modulares viven en
+`.agents/rules/*.md` con frontmatter YAML (`trigger` + `description`),
+formato descubierto automáticamente por Google Antigravity. La documentación
+de `docs/` sigue siendo la fuente de verdad técnica; `AGENTS.md` no duplica
+los detalles, solo contexto y restricciones.
+
+
+## D21. Unificación a `master` con autorización explícita (2026-12-21)
+
+El usuario autorizó en un solo encargo: push de `feature/pattern-engine`,
+README unificado que explica el programa, unificación a `master` y rama
+limpia. La fusión se hizo con la rama de seguridad
+`backup/pre-unificacion-7e-2026-12-21`, resolviendo los conflictos uniendo
+la línea 0.2 + Pattern/Learning/Importadores con la evolución 0.3/0.4/0.5
+(demo, robustez, estudios) sin descartar ninguno de los dos lados.

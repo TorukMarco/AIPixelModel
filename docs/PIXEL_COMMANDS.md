@@ -1,5 +1,9 @@
 # Lenguaje de comandos de dibujo — 0.2
 
+> Versión de referencia: commit `dc02f6e9548d4b79604c0b4cf61d03e22eac0d19`
+> (tag `v0.2.0`). Este es el contrato que debe preservarse; cambiarlo requiere
+> autorización y sincronizar los cinco archivos indicados en `docs/KNOWN_ISSUES.md`.
+
 El proveedor devuelve **únicamente** un objeto JSON con forma de `Drawing`. No hay
 imágenes, Markdown, explicaciones ni campos adicionales.
 
