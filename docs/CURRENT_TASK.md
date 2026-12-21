@@ -99,27 +99,58 @@ Diseño y criterios de aceptación aprobados por el usuario antes de cada fase.
   `backend/data/staging-7c/`): no tocado ni integrado; el usuario optó por
   que cada sesión siga su propia línea.*
 
+- **FASE 7D (consolidación de importadores, auditoría $0): completada y
+  commiteada** en `0a6988e`. Informe en `docs/IMPORTERS_AUDIT.md`:
+  comparativa de los dos enfoques (A PNG vs B grid-spec) en 13 dimensiones,
+  registro con tamaño y SHA-256 del trabajo ajeno protegido
+  (`import_grid_spec.py` + `staging-7c/`, 13 ficheros), flujo definitivo de
+  6 etapas propuesto, evaluación de utilidad para Godot (tilesets y
+  animaciones pendientes) y 10 problemas de compatibilidad. Fase **solo
+  lectura**: sin cambios de código, sin tocar datos, sin importaciones
+  reales, sin push.
+- **FASE 7E (importador unificado, $0): completada y commiteada** en
+  `dc06497` (núcleo) + `3f592f0` (pruebas) + `c1d8c09` (CLI) + commit de
+  documentación de esta actualización. Informe en
+  `docs/UNIFIED_IMPORTER.md`. Núcleo único `backend/scripts/pattern_ingest.py`
+  (gates PNG con umbral de alfa, conversión RLE + fusión vertical,
+  strict/snap a forge40, parser de grid specs con el bug latente de `.` en
+  pico8 corregido, spritesheets por mosaico/bandas/`--atlas` con descarte de
+  vacías, `pad_to_canvas` para celdas no cuadradas, colisiones de id
+  incluidas las del propio lote, pre-validación DSL del lote y
+  `import-log.jsonl`) y CLI `backend/scripts/import_assets.py` con los tres
+  adaptadores (`--source png|sheet|grid-spec`) y las seis etapas del flujo
+  de la 7D. **63 pruebas nuevas** (46 núcleo + 17 CLI): **312 backend +
+  22 frontend = 334**, typecheck y build exit 0. Biblioteca real sin tocar
+  (6 patrones, hashes intactos); trabajo ajeno intacto y sin trackear;
+  **sin push**. Seis bugs reales cazados por las pruebas (alfa mínimo vs
+  máximo en `is_empty_cell`, `.` en pico8, separadores vs mosaico,
+  detección ambigua sin separadores, roundtrip en `--snap` y colisión
+  intra-lote).
+
 ## Punto exacto de continuidad
 
 - Rama: `feature/pattern-engine` (sobre `recovery/0.2` → `dc02f6e` →
   `a6f9cad` → `6322b46` → `d2c300a` → `e174409` → `eeb9d1b` → `cb2badb` →
   `3265dbb` → `e5e0af7` → `88f44b1` → `64480ec` → `bc2d0db` → `898ee4e` →
-  `2fa0923` → `2d3f754`).
-- Tras el **push autorizado de la FASE 7B** (2026-12-13) el remoto quedó en
-  `bf15ccb` (`898ee4e` + documentación de B1/B2, y antes `64480ec` y
-  `bc2d0db`); la rama quedó **sincronizada** con
-  `origin/feature/pattern-engine`. No se ha hecho ningún merge.
-- Estado verificado 2026-12-14 (tras la FASE 7C): backend **249 passed**,
-  frontend **22 passed**, typecheck y build **exit 0**. En la FASE 7B fue
-  240 +22, en la 6B 231 +22 con la misma verificación; la FASE 7A no tocó
-  código.
-- **FASE 7C sin push (no autorizado en esta fase):** la rama local está
-  **adelantada** respecto a `origin/feature/pattern-engine` (`bf15ccb`) en
-  `2d3f754` (código) + el commit de documentación de esta fase.
-- **FASE 6B,7A,7B y 7C completadas.** Siguiente paso cuando el usuario lo
-  indique: coordinar con la otra sesión su trabajo concurrente
-  (`import_grid_spec.py` + `staging-7c/`), ampliar categorías con más assets
-  propios, B4 (evaluación real con clave nueva, gasta cuota) o merge.
+  `2fa0923` → `2d3f754` → `27ff103` → `0a6988e` → `dc06497` → `3f592f0` →
+  `c1d8c09` → commit de documentación de la FASE 7E (esta actualización)).
+- El remoto `origin/feature/pattern-engine` está en **`2fa0923`** (última
+  comprobación 2026-12-21): ahí quedaron los pushes autorizados de las
+  FASES 7A y 7B. **No se ha hecho ningún merge.**
+- Estado verificado 2026-12-21 (tras la FASE 7E): backend **312 passed**,
+  frontend **22 passed**, typecheck y build **exit 0**. Hitos: 249 +22 en
+  la 7C, 240 +22 en la 7B, 231 +22 en la 6B; la 7D no tocó código.
+- **FASE 7E sin push (no autorizado):** la rama local está **adelantada**
+  respecto a `origin/feature/pattern-engine` (`2fa0923`) en 6 commits de
+  código (`2d3f754`, `27ff103`, `0a6988e`, `dc06497`, `3f592f0`,
+  `c1d8c09`) + el commit de documentación de esta fase.
+- **FASE 6B, 7A, 7B, 7C, 7D y 7E completadas.** Siguiente paso cuando el
+  usuario lo indique, según `docs/UNIFIED_IMPORTER.md` §9: importar
+  recursos reales $0 con licencia verificable (`--source sheet` para
+  tilesets/colecciones), integrar `staging-7c/` cuando su autor lo
+  permita, unificar `import_asset_as_pattern.py` (limpieza opcional),
+  ampliar categorías con más assets propios, B4 (evaluación real con clave,
+  gasta cuota), push (requiere autorización) o merge.
 - **`backend/data/` está protegida** desde la FASE 6B (`.gitignore:17`); sus
   contenidos (patrones, `events.jsonl`, `benchmark-7a/`, `assets-7c/`,
   `staging-7c/` de la otra sesión y el respaldo
